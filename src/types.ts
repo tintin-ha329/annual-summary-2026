@@ -63,6 +63,73 @@ export interface GuidedAnswer {
   answer: string;
 }
 
+export type AlbumModuleId =
+  | 'cover'
+  | 'body'
+  | 'timeline'
+  | 'keywords'
+  | 'data'
+  | 'memories'
+  | 'mood'
+  | 'photos'
+  | 'future';
+
+export type PhotoWallLayout = 'grid' | 'film' | 'masonry';
+export type MemoryKind = 'unforgettable' | 'brave' | 'grateful' | 'regret' | 'surprise' | 'custom';
+export type MoodScore = 1 | 2 | 3 | 4 | 5;
+export type SectionRevisionKind =
+  | 'concise'
+  | 'less_sentimental'
+  | 'less_template'
+  | 'coherent'
+  | 'keep_voice'
+  | 'custom';
+
+export interface AlbumModuleSetting {
+  id: AlbumModuleId;
+  visible: boolean;
+}
+
+export interface DataCard {
+  id: string;
+  label: string;
+  value: string;
+  unit: string;
+}
+
+export interface MemoryItem {
+  id: string;
+  kind: MemoryKind;
+  label: string;
+  text: string;
+}
+
+export interface MoodEntry {
+  month: number;
+  score: MoodScore | null;
+  note: string;
+}
+
+export interface WishItem {
+  id: string;
+  text: string;
+}
+
+export interface AlbumState {
+  modules: AlbumModuleSetting[];
+  dataCards: DataCard[];
+  memories: MemoryItem[];
+  moods: MoodEntry[];
+  photoWallLayout: PhotoWallLayout;
+  wishes: WishItem[];
+  futureLetter: string;
+}
+
+export interface SectionRevision {
+  kind: SectionRevisionKind;
+  instruction?: string;
+}
+
 export interface AIPhotoInput {
   id: string;
   caption: string;
@@ -103,6 +170,7 @@ export interface DraftState {
   coverPhotoId: string | null;
   style: StyleSettings;
   report: Report | null;
+  album: AlbumState;
   consent: boolean;
 }
 
@@ -117,6 +185,7 @@ export interface PersistedDraft {
   coverPhotoId: string | null;
   style: StyleSettings;
   report: Report | null;
+  album: AlbumState;
   consent: boolean;
 }
 
@@ -132,4 +201,29 @@ export interface GenerateSectionRequest {
   style: StyleCore;
   report: Report;
   sectionIndex: number;
+}
+
+export interface ReviseSectionRequest {
+  mode: 'revise';
+  input: AIInput;
+  style: StyleCore;
+  report: Report;
+  sectionIndex: number;
+  revision: SectionRevision;
+}
+
+export interface PolishLetterRequest {
+  mode: 'letter';
+  tone: Tone;
+  text: string;
+}
+
+export type GenerateRequest =
+  | GenerateFullRequest
+  | GenerateSectionRequest
+  | ReviseSectionRequest
+  | PolishLetterRequest;
+
+export interface AILetterRaw {
+  text: string;
 }

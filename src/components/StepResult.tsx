@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { AutoGrowTextarea } from './AutoGrowTextarea';
+import { AlbumModulePanel } from './AlbumModulePanel';
 import { Modal } from './Modal';
 import { PhotoPickerDialog } from './PhotoPickerDialog';
 import type { PhotoPickTarget } from './PhotoPickerDialog';
 import { ReportSheet } from './ReportSheet';
-import { GENERATION_STAGES, TEMPLATE_OPTIONS } from '../data/options';
+import { SourcePanel } from './SourcePanel';
+import { GENERATION_STAGES, LIMITS, TEMPLATE_OPTIONS } from '../data/options';
 import { useAIGeneration } from '../hooks/useAIGeneration';
 import { fingerprintOf } from '../lib/ai';
 import { copyText } from '../lib/clipboard';
@@ -46,7 +48,11 @@ export function StepResult() {
     updateStyle,
     updateReport,
     updateSectionText,
+    updateAlbum,
     applyReport,
+    addEvent,
+    updateEvent,
+    removeEvent,
     previousStep,
     goToStep,
   } = useAppStore();
@@ -63,6 +69,8 @@ export function StepResult() {
   } = useAIGeneration();
 
   const [editing, setEditing] = useState(false);
+  const [modulePanelOpen, setModulePanelOpen] = useState(false);
+  const [sourcePanelOpen, setSourcePanelOpen] = useState(false);
   const [picker, setPicker] = useState<PhotoPickTarget | null>(null);
   const [exporting, setExporting] = useState<ExportKind | null>(null);
   const [exportPreview, setExportPreview] = useState<ExportPreview | null>(null);
@@ -96,6 +104,19 @@ export function StepResult() {
   }, [busy]);
 
   const report = state.report;
+
+  const toggleEditing = () => {
+    if (editing && report) {
+      const cleaned = report.keywords
+        .map((keyword) => keyword.trim())
+        .filter(Boolean)
+        .slice(0, LIMITS.maxKeywords);
+      if (JSON.stringify(cleaned) !== JSON.stringify(report.keywords)) {
+        updateReport((current) => ({ ...current, keywords: cleaned }));
+      }
+    }
+    setEditing((current) => !current);
+  };
 
   const handleRegenerateAll = async () => {
     if (!report) return;
@@ -297,13 +318,31 @@ export function StepResult() {
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            className={`btn btn-secondary btn-small ${editing ? 'is-active' : ''}`}
-            onClick={() => setEditing((current) => !current)}
-          >
-            {editing ? '完成编辑' : '编辑文字'}
-          </button>
+          <div className="toolbar-tools">
+            <button
+              type="button"
+              className={`btn btn-secondary btn-small ${modulePanelOpen ? 'is-active' : ''}`}
+              aria-expanded={modulePanelOpen}
+              onClick={() => setModulePanelOpen((current) => !current)}
+            >
+              模块
+            </button>
+            <button
+              type="button"
+              className={`btn btn-secondary btn-small ${sourcePanelOpen ? 'is-active' : ''}`}
+              aria-expanded={sourcePanelOpen}
+              onClick={() => setSourcePanelOpen((current) => !current)}
+            >
+              原始素材
+            </button>
+            <button
+              type="button"
+              className={`btn btn-secondary btn-small ${editing ? 'is-active' : ''}`}
+              onClick={toggleEditing}
+            >
+              {editing ? '完成编辑' : '编辑文字'}
+            </button>
+          </div>
         </div>
 
         <div className="toolbar-row toolbar-row--actions">
@@ -349,23 +388,40 @@ export function StepResult() {
         </div>
 
         <p className="toolbar-note">
-          切换版式不会重新调用 AI；「换一版」和「重新生成」会把文字与照片说明再次发送给 AI，照片文件不会发送。
+          切换版式、调整模块、填写纪念册内容都不会调用 AI；只有「换一版」和「重新生成」会把文字与照片说明发送给 AI，照片文件不会发送。
         </p>
       </div>
 
-      <div className="report-stage">
+      {modulePanelOpen ? (
+        <AlbumModulePanel
+          album={state.album}
+          report={report}
+          events={state.events}
+          photos={state.photos}
+          onChange={updateAlbum}
+        />
+      ) : null}
+
+      <div className={`report-stage ${sourcePanelOpen ? 'report-stage--with-source' : ''}`}>
+        {sourcePanelOpen ? <SourcePanel state={state} /> : null}
         <ReportSheet
           report={report}
           photos={state.photos}
           template={state.style.template}
           coverPhotoId={state.coverPhotoId}
+          album={state.album}
+          events={state.events}
           editing={editing}
           regeneratingIndex={busySectionIndex}
           onChange={updateReport}
+          onAlbumChange={updateAlbum}
           onRegenerateSection={handleRegenerateSection}
           onOpenPicker={(sectionIndex, replaceIndex) =>
             setPicker({ sectionIndex, replaceIndex })
           }
+          onAddEvent={addEvent}
+          onUpdateEvent={updateEvent}
+          onRemoveEvent={removeEvent}
         />
       </div>
 

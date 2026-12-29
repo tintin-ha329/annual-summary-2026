@@ -31,6 +31,7 @@ import {
 import { ImageProcessError, processImageFile, validateImageFile } from '../lib/image';
 import { uid } from '../lib/ids';
 import type {
+  AlbumState,
   DraftState,
   PhotoAsset,
   Report,
@@ -80,6 +81,7 @@ export interface AppStoreValue {
   applyReport: (report: Report, options?: { goToStep5?: boolean }) => void;
   updateReport: (updater: (report: Report) => Report) => void;
   updateSectionText: (index: number, patch: { heading?: string; body?: string }) => void;
+  updateAlbum: (updater: (album: AlbumState) => AlbumState) => void;
   setConsent: (value: boolean) => void;
 }
 
@@ -563,6 +565,10 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const updateAlbum = useCallback((updater: (album: AlbumState) => AlbumState) => {
+    setState((prev) => ({ ...prev, album: updater(prev.album) }));
+  }, []);
+
   const setConsent = useCallback((value: boolean) => {
     setState((prev) => (prev.consent === value ? prev : { ...prev, consent: value }));
   }, []);
@@ -640,6 +646,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       applyReport,
       updateReport,
       updateSectionText,
+      updateAlbum,
       setConsent,
     }),
     [
@@ -670,6 +677,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       applyReport,
       updateReport,
       updateSectionText,
+      updateAlbum,
       setConsent,
     ],
   );

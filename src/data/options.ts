@@ -1,4 +1,16 @@
-import type { ArticleLength, Step, Structure, StyleSettings, TemplateId, Tone } from '../types';
+import type {
+  AlbumModuleId,
+  ArticleLength,
+  MemoryKind,
+  MoodScore,
+  PhotoWallLayout,
+  SectionRevisionKind,
+  Step,
+  Structure,
+  StyleSettings,
+  TemplateId,
+  Tone,
+} from '../types';
 
 export interface GuidedQuestion {
   id: string;
@@ -82,6 +94,74 @@ export const TEMPLATE_OPTIONS: Option<TemplateId>[] = [
   { id: 'film', label: '胶片回忆', description: '深色背板、齿孔边框与暖色文字。' },
 ];
 
+export interface AlbumModuleOption {
+  id: AlbumModuleId;
+  label: string;
+  hint: string;
+}
+
+export const ALBUM_MODULE_OPTIONS: AlbumModuleOption[] = [
+  { id: 'cover', label: '封面', hint: '标题、年份与封面照片' },
+  { id: 'body', label: '年度正文', hint: '开篇、正文段落与结语' },
+  { id: 'timeline', label: '时间轴', hint: '记录过的年度事件' },
+  { id: 'keywords', label: '年度关键词', hint: '概括这一年的几个词' },
+  { id: 'data', label: '数据卡片', hint: '自己添加的年度数字' },
+  { id: 'memories', label: '记忆清单', hint: '难忘、勇敢、感谢、遗憾与收获' },
+  { id: 'mood', label: '情绪曲线', hint: '按月份填写的状态与备注' },
+  { id: 'photos', label: '照片墙', hint: '复用已上传的照片' },
+  { id: 'future', label: '未来展望', hint: '2027 愿望、寄语与给未来的信' },
+];
+
+export const DEFAULT_ALBUM_MODULE_ORDER: AlbumModuleId[] = ALBUM_MODULE_OPTIONS.map(
+  (option) => option.id,
+);
+
+export const ALBUM_MODULE_LABELS: Record<AlbumModuleId, string> = Object.fromEntries(
+  ALBUM_MODULE_OPTIONS.map((option) => [option.id, option.label]),
+) as Record<AlbumModuleId, string>;
+
+export const PHOTO_WALL_LAYOUT_OPTIONS: Option<PhotoWallLayout>[] = [
+  { id: 'grid', label: '九宫格', description: '整齐的三列方格，快速浏览。' },
+  { id: 'film', label: '胶片拼贴', description: '深色胶片边框和齿孔，像一段旧底片。' },
+  { id: 'masonry', label: '瀑布流', description: '保留照片原有比例，错落排布。' },
+];
+
+export const PHOTO_WALL_LAYOUT_LABELS: Record<PhotoWallLayout, string> = Object.fromEntries(
+  PHOTO_WALL_LAYOUT_OPTIONS.map((option) => [option.id, option.label]),
+) as Record<PhotoWallLayout, string>;
+
+export const MEMORY_PRESET_OPTIONS: {
+  kind: Exclude<MemoryKind, 'custom'>;
+  label: string;
+  placeholder: string;
+}[] = [
+  { kind: 'unforgettable', label: '最难忘的瞬间', placeholder: '那一个画面、一句话或一个下午……' },
+  { kind: 'brave', label: '最勇敢的决定', placeholder: '哪怕是很小的一步。' },
+  { kind: 'grateful', label: '最感谢的人', placeholder: '想感谢谁？因为什么？' },
+  { kind: 'regret', label: '最大的遗憾', placeholder: '不用给它一个答案，写下来就好。' },
+  { kind: 'surprise', label: '最意外的收获', placeholder: '没想到会发生的事，或没想到会喜欢的事。' },
+];
+
+export const MOOD_SCORE_OPTIONS: { value: MoodScore; label: string }[] = [
+  { value: 1, label: '很低落' },
+  { value: 2, label: '有点难' },
+  { value: 3, label: '平常' },
+  { value: 4, label: '还不错' },
+  { value: 5, label: '很舒展' },
+];
+
+export const REVISION_OPTIONS: {
+  id: Exclude<SectionRevisionKind, 'custom'>;
+  label: string;
+  description: string;
+}[] = [
+  { id: 'concise', label: '精简内容', description: '删掉重复和赘余，把话缩短一点。' },
+  { id: 'less_sentimental', label: '减少煽情', description: '少一点情绪渲染，保留事实和真实感受。' },
+  { id: 'less_template', label: '去掉模板感', description: '换掉套路句式和空泛总结。' },
+  { id: 'coherent', label: '加强连贯', description: '让前后句和段落衔接更自然。' },
+  { id: 'keep_voice', label: '保留我的原句', description: '尽量保留你原始素材里的说法。' },
+];
+
 export const STEP_LABELS: Record<Step, { full: string; short: string }> = {
   1: { full: '写下经历', short: '记录' },
   2: { full: '整理照片', short: '照片' },
@@ -103,14 +183,14 @@ export const LENGTH_LABELS: Record<ArticleLength, string> = Object.fromEntries(
 ) as Record<ArticleLength, string>;
 
 export const TEMPLATE_KICKERS: Record<TemplateId, string> = {
-  journal: '2026 · 年度总结',
-  magazine: 'ANNUAL NOTES',
-  film: '2026 · FILM MEMORIES',
+  journal: '2026 · 年度纪念册',
+  magazine: 'ANNUAL ALBUM',
+  film: '2026 · FILM ALBUM',
 };
 
 export const TEMPLATE_FOOTERS: Record<TemplateId, string> = {
   journal: '2026 · 未完待续',
-  magazine: '2026 — ANNUAL NOTES',
+  magazine: '2026 — ANNUAL ALBUM',
   film: '2026 · FIN',
 };
 
@@ -138,6 +218,20 @@ export const LIMITS = {
   title: 40,
   minChars: 20,
   maxChars: 12000,
+  keyword: 20,
+  maxKeywords: 6,
+  dataLabel: 24,
+  dataValue: 24,
+  dataUnit: 10,
+  maxDataCards: 10,
+  customMemoryLabel: 20,
+  maxCustomMemories: 5,
+  memoryText: 400,
+  moodNote: 120,
+  maxWishes: 20,
+  wishText: 80,
+  futureLetter: 5000,
+  revisionInstruction: 200,
 } as const;
 
 export const PHOTO_MAX_EDGE = 2048;
