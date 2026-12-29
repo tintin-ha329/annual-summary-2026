@@ -1,6 +1,12 @@
 import { TEMPLATE_FOOTERS, TEMPLATE_KICKERS } from '../data/options';
 import { photoMetaText } from './reportText';
-import type { PhotoAsset, Report, ReportSection, TemplateId } from '../types';
+import type {
+  PhotoAsset,
+  PhotoWallLayout,
+  Report,
+  ReportSection,
+  TemplateId,
+} from '../types';
 
 export interface ExportImageResult {
   blob: Blob;
@@ -24,6 +30,9 @@ const EXPORT_WIDTH = 1080;
 const MAX_CANVAS_DIMENSION = 8192;
 const MAX_CANVAS_AREA = 14_000_000;
 const CARD_MIN_HEIGHT = 1350;
+const SHARE_CARD_34_HEIGHT = 1440;
+const STORY_CARD_916_HEIGHT = 1920;
+const ANNUAL_COVER_MIN_HEIGHT = 1440;
 
 function fontString(size: number, family: string, weight: number | string = 400): string {
   return `${weight} ${Math.round(size)}px ${family}`;
@@ -1757,6 +1766,588 @@ function buildCoverCardPainter(
 }
 
 // ---------------------------------------------------------------------------
+// Fixed-aspect cards and photo wall
+// ---------------------------------------------------------------------------
+
+type FixedCardFormat = 'share34' | 'story916';
+
+interface TextBlock {
+  lines: string[];
+  font: string;
+  lineHeight: number;
+  height: number;
+}
+
+interface CardFooter {
+  font: string;
+  color: string;
+  height: number;
+  align: CanvasTextAlign;
+}
+
+interface KickerStyle {
+  font: string;
+  color: string;
+  height: number;
+  align: CanvasTextAlign;
+}
+
+function cardFooterSpec(theme: Theme, template: TemplateId): CardFooter {
+  const size = template === 'journal' ? 24 : template === 'film' ? 20 : 18;
+  const font =
+    template === 'journal'
+      ? fontString(size, HAND)
+      : template === 'film'
+        ? fontString(size, MONO, 500)
+        : fontString(size, SANS, 500);
+  return {
+    font,
+    color: template === 'magazine' ? theme.muted : theme.accent,
+    height: Math.ceil(size * 1.5),
+    align: template === 'magazine' ? 'left' : 'center',
+  };
+}
+
+function cardKickerSpec(theme: Theme, template: TemplateId): KickerStyle {
+  const size = template === 'film' ? 20 : 22;
+  const font =
+    template === 'journal'
+      ? fontString(size, SANS, 500)
+      : template === 'film'
+        ? fontString(size, MONO, 500)
+        : fontString(size, SANS, 600);
+  return {
+    font,
+    color: template === 'film' ? theme.accent : theme.muted,
+    height: Math.ceil(size * 1.5),
+    align: template === 'magazine' ? 'left' : 'center',
+  };
+}
+
+function firstParagraphOf(text: string): string {
+  return (
+    String(text || '')
+      .replace(/\r\n?/g, '\n')
+      .split(/\n{2,}/)
+      .map((part) => part.trim())
+      .filter(Boolean)[0] || ''
+  );
+}
+
+function clampedLines(
+  p: Painter,
+  text: string,
+  font: string,
+  maxWidth: number,
+  maxLines: number,
+): string[] {
+  if (maxLines <= 0 || !text.trim()) return [];
+  const raw = p.wrap(text, font, maxWidth).flat();
+  if (raw.length <= maxLines) return raw;
+  const lines = raw.slice(0, maxLines);
+  let last = lines[lines.length - 1] || '';
+  while (last.length > 1 && p.measure(`${last}…`, font) > maxWidth) {
+    last = last.slice(0, -1);
+  }
+  lines[lines.length - 1] = `${last}…`;
+  return lines;
+}
+
+function fixedTitleBlock(
+  p: Painter,
+  text: string,
+  theme: Theme,
+  format: FixedCardFormat,
+): TextBlock {
+  const source = text.trim() || '我的 2026';
+  const weight = theme.id === 'journal' ? 400 : 500;
+  const lineFactor = theme.id === 'journal' ? 1.32 : 1.24;
+  const maxLines = format === 'story916' ? 3 : 2;
+  for (let size = theme.titleSize; size >= 36; size -= 2) {
+    const font = fontString(size, theme.titleFont, weight);
+    const raw = p.wrap(source, font, p.contentWidth).flat();
+    if (raw.length <= maxLines) {
+      const lineHeight = Math.round(size * lineFactor);
+      return { lines: raw, font, lineHeight, height: lineHeight * raw.length };
+    }
+  }
+  const size = 36;
+  const font = fontString(size, theme.titleFont, weight);
+  const lines = clampedLines(p, source, font, p.contentWidth, maxLines);
+  const lineHeight = Math.round(size * lineFactor);
+  return { lines, font, lineHeight, height: lineHeight * lines.length };
+}
+
+function fixedQuoteBlock(
+  p: Painter,
+  text: string,
+  theme: Theme,
+  format: FixedCardFormat,
+): TextBlock {
+  const size = format === 'share34' ? 28 : 31;
+  const maxLines = format === 'share34' ? 2 : 4;
+  const font = fontString(size, theme.bodyFont);
+  const lines = clampedLines(p, firstParagraphOf(text), font, p.contentWidth, maxLines);
+  const lineHeight = Math.round(size * 1.7);
+  return { lines, font, lineHeight, height: lineHeight * lines.length };
+}
+
+function cardQuoteText(report: Report, format: FixedCardFormat): string {
+  if (format === 'share34') {
+    return (
+      firstParagraphOf(report.moments) ||
+      firstParagraphOf(report.opening) ||
+      firstParagraphOf(report.sections[0]?.body || '')
+    );
+  }
+  return (
+    firstParagraphOf(report.opening) ||
+    firstParagraphOf(report.moments) ||
+    firstParagraphOf(report.sections[0]?.body || '')
+  );
+}
+
+function drawCardPhoto(
+  p: Painter,
+  theme: Theme,
+  template: TemplateId,
+  hero: LoadedPhoto,
+  box: { x: number; y: number; width: number; height: number },
+): void {
+  const { x, y, width, height } = box;
+  if (height < 80) return;
+  if (template === 'journal') {
+    const mat = Math.max(6, Math.min(18, Math.floor(Math.min(width, height) * 0.04)));
+    p.rect({ x, y, width, height, fill: '#fffdf7', radius: 2, shadow: true });
+    p.image(hero.img, {
+      x: x + mat,
+      y: y + mat,
+      width: width - mat * 2,
+      height: height - mat * 2,
+      radius: 1,
+    });
+    const tapeWidth = Math.min(92, Math.max(48, width * 0.12));
+    p.rect({
+      x: x + 18,
+      y: y + 8,
+      width: tapeWidth,
+      height: 22,
+      fill: 'rgba(202,184,148,0.64)',
+      radius: 2,
+    });
+    p.rect({
+      x: x + width - 18 - tapeWidth,
+      y: y + 8,
+      width: tapeWidth,
+      height: 22,
+      fill: 'rgba(202,184,148,0.64)',
+      radius: 2,
+    });
+    return;
+  }
+  if (template === 'film') {
+    const strip = Math.max(16, Math.min(26, Math.floor(height * 0.08)));
+    const inset = 10;
+    p.rect({ x, y, width, height, fill: '#13120f', radius: 3 });
+    p.image(hero.img, {
+      x: x + inset,
+      y: y + strip,
+      width: width - inset * 2,
+      height: Math.max(1, height - strip * 2),
+      radius: 1,
+    });
+    const holeWidth = 18;
+    const holeHeight = 6;
+    const count = Math.max(4, Math.floor((width - 20) / 64));
+    const gap = Math.max(6, (width - 20 - count * holeWidth) / (count + 1));
+    for (let index = 0; index < count; index += 1) {
+      const holeX = x + 10 + gap + index * (holeWidth + gap);
+      p.rect({
+        x: holeX,
+        y: y + Math.max(3, Math.floor(strip / 2) - Math.floor(holeHeight / 2)),
+        width: holeWidth,
+        height: holeHeight,
+        fill: 'rgba(241,232,213,0.55)',
+        radius: 1,
+      });
+      p.rect({
+        x: holeX,
+        y: y + height - strip + Math.max(3, Math.floor(strip / 2) - Math.floor(holeHeight / 2)),
+        width: holeWidth,
+        height: holeHeight,
+        fill: 'rgba(241,232,213,0.55)',
+        radius: 1,
+      });
+    }
+    return;
+  }
+  p.image(hero.img, { x, y, width, height });
+  p.rect({ x, y, width, height, stroke: theme.rule, lineWidth: 1 });
+}
+
+function drawCardYearPlaceholder(
+  p: Painter,
+  theme: Theme,
+  box: { x: number; y: number; width: number; height: number },
+): void {
+  if (box.height < 120) return;
+  const size = Math.min(190, Math.max(72, Math.round(box.height * 0.36)));
+  const font = fontString(size, theme.titleFont, theme.id === 'journal' ? 400 : 500);
+  p.textAt('2026', {
+    x: box.x,
+    y: box.y + (box.height - size) / 2,
+    font,
+    color: theme.rule,
+    align: 'center',
+    width: box.width,
+  });
+  const ruleWidth = Math.min(120, box.width * 0.18);
+  p.line({
+    x1: box.x + (box.width - ruleWidth) / 2,
+    y1: box.y + box.height / 2 + size * 0.64,
+    x2: box.x + (box.width + ruleWidth) / 2,
+    y2: box.y + box.height / 2 + size * 0.64,
+    stroke: theme.rule,
+    lineWidth: 1,
+  });
+}
+
+function buildQuoteCardPainter(
+  report: Report,
+  photoMap: Map<string, LoadedPhoto>,
+  coverPhotoId: string | null,
+  template: TemplateId,
+  format: FixedCardFormat,
+): { painter: Painter; theme: Theme; height: number } {
+  const theme = THEMES[template];
+  const targetHeight = format === 'story916' ? STORY_CARD_916_HEIGHT : SHARE_CARD_34_HEIGHT;
+  const p = new Painter(EXPORT_WIDTH, theme.padding);
+  const hero = pickHero(photoMap, coverPhotoId);
+  const kicker = cardKickerSpec(theme, template);
+  const footer = cardFooterSpec(theme, template);
+  const centered = template !== 'magazine';
+  const align: CanvasTextAlign = centered ? 'center' : 'left';
+  const bottomPad = 64;
+
+  p.textAt(TEMPLATE_KICKERS[template], {
+    x: p.padding,
+    y: p.y,
+    font: kicker.font,
+    color: kicker.color,
+    align,
+    width: p.contentWidth,
+  });
+  p.space(kicker.height + 22);
+
+  const title = fixedTitleBlock(p, report.title, theme, format);
+  p.linesAt(
+    title.lines.map((line) => [line]),
+    {
+      x: p.padding,
+      y: p.y,
+      font: title.font,
+      color: theme.ink,
+      lineHeight: title.lineHeight,
+      align,
+      width: p.contentWidth,
+    },
+  );
+  p.y += title.height;
+  p.space(24);
+
+  const ruleWidth = template === 'magazine' ? p.contentWidth : Math.min(220, p.contentWidth * 0.26);
+  const ruleX = centered ? p.padding + (p.contentWidth - ruleWidth) / 2 : p.padding;
+  p.line({
+    x1: ruleX,
+    y1: p.y,
+    x2: ruleX + ruleWidth,
+    y2: p.y,
+    stroke: template === 'magazine' ? theme.ink : theme.accent,
+    lineWidth: 2,
+  });
+  p.space(30);
+
+  const quote = fixedQuoteBlock(p, cardQuoteText(report, format), theme, format);
+  const footerY = targetHeight - bottomPad - footer.height;
+  const quoteTop = quote.height > 0 ? footerY - 40 - quote.height : footerY - 34;
+  const photoTop = p.y + 2;
+  const photoBottom = quote.height > 0 ? quoteTop - 26 : footerY - 38;
+  const photoBox = {
+    x: p.padding,
+    y: photoTop,
+    width: p.contentWidth,
+    height: Math.max(0, photoBottom - photoTop),
+  };
+
+  if (photoBox.height >= 100) {
+    if (hero) drawCardPhoto(p, theme, template, hero, photoBox);
+    else drawCardYearPlaceholder(p, theme, photoBox);
+  }
+
+  if (quote.lines.length > 0) {
+    p.linesAt(
+      quote.lines.map((line) => [line]),
+      {
+        x: p.padding,
+        y: quoteTop,
+        font: quote.font,
+        color: theme.ink,
+        lineHeight: quote.lineHeight,
+        align,
+        width: p.contentWidth,
+      },
+    );
+  }
+
+  p.textAt(TEMPLATE_FOOTERS[template], {
+    x: p.padding,
+    y: footerY,
+    font: footer.font,
+    color: footer.color,
+    align: footer.align,
+    width: p.contentWidth,
+  });
+
+  return { painter: p, theme, height: targetHeight };
+}
+
+function buildAnnualCoverPainter(
+  report: Report,
+  photoMap: Map<string, LoadedPhoto>,
+  coverPhotoId: string | null,
+  template: TemplateId,
+): { painter: Painter; theme: Theme; height: number } {
+  const theme = THEMES[template];
+  const p = new Painter(EXPORT_WIDTH, theme.padding);
+  const hero = pickHero(photoMap, coverPhotoId);
+  if (template === 'journal') drawJournalCover(p, theme, report, hero);
+  else if (template === 'magazine') drawMagazineCover(p, theme, report, hero);
+  else drawFilmCover(p, theme, report, hero);
+
+  const footer = cardFooterSpec(theme, template);
+  const bottomPad = 64;
+  const footerY = Math.max(p.y + 52, ANNUAL_COVER_MIN_HEIGHT - bottomPad - footer.height);
+  p.textAt(TEMPLATE_FOOTERS[template], {
+    x: p.padding,
+    y: footerY,
+    font: footer.font,
+    color: footer.color,
+    align: footer.align,
+    width: p.contentWidth,
+  });
+  const height = Math.max(ANNUAL_COVER_MIN_HEIGHT, Math.ceil(footerY + footer.height + bottomPad));
+  return { painter: p, theme, height };
+}
+
+function drawPhotoWallHeader(p: Painter, theme: Theme, template: TemplateId): void {
+  const kicker = cardKickerSpec(theme, template);
+  const centered = template !== 'magazine';
+  const align: CanvasTextAlign = centered ? 'center' : 'left';
+  p.textAt(TEMPLATE_KICKERS[template], {
+    x: p.padding,
+    y: p.y,
+    font: kicker.font,
+    color: kicker.color,
+    align,
+    width: p.contentWidth,
+  });
+  p.space(kicker.height + 18);
+
+  const titleSize = Math.round(theme.titleSize * 0.78);
+  const titleLineHeight = Math.round(titleSize * 1.2);
+  const titleFont = fontString(titleSize, theme.titleFont, theme.id === 'journal' ? 400 : 500);
+  p.textAt('照片墙', {
+    x: p.padding,
+    y: p.y,
+    font: titleFont,
+    color: theme.ink,
+    align,
+    width: p.contentWidth,
+  });
+  p.space(titleLineHeight + 20);
+
+  const ruleWidth = template === 'magazine' ? p.contentWidth : Math.min(180, p.contentWidth * 0.22);
+  const ruleX = centered ? p.padding + (p.contentWidth - ruleWidth) / 2 : p.padding;
+  p.line({
+    x1: ruleX,
+    y1: p.y,
+    x2: ruleX + ruleWidth,
+    y2: p.y,
+    stroke: template === 'magazine' ? theme.ink : theme.accent,
+    lineWidth: 2,
+  });
+  p.space(28);
+}
+
+function drawPhotoWallGrid(p: Painter, theme: Theme, template: TemplateId, items: LoadedPhoto[]): void {
+  if (items.length === 0) return;
+  const cols = Math.min(3, items.length);
+  const gap = template === 'magazine' ? 2 : template === 'film' ? 10 : 5;
+  const cellWidth = (p.contentWidth - gap * (cols - 1)) / cols;
+  const cellHeight =
+    template === 'film'
+      ? Math.round(((cellWidth - 10) * 2) / 3 + 16)
+      : cellWidth;
+
+  let y = p.y;
+  for (let start = 0; start < items.length; start += cols) {
+    for (let offset = 0; offset < cols; offset += 1) {
+      const item = items[start + offset];
+      if (!item) continue;
+      const x = p.padding + offset * (cellWidth + gap);
+      if (template === 'journal') {
+        const mat = 6;
+        p.rect({ x, y, width: cellWidth, height: cellWidth, fill: '#fffdf7', radius: 2, shadow: true });
+        p.image(item.img, {
+          x: x + mat,
+          y: y + mat,
+          width: cellWidth - mat * 2,
+          height: cellWidth - mat * 2,
+        });
+      } else if (template === 'film') {
+        const imageHeight = ((cellWidth - 10) * 2) / 3;
+        p.rect({ x, y, width: cellWidth, height: cellHeight, fill: '#13120f', radius: 3 });
+        p.image(item.img, {
+          x: x + 5,
+          y: y + 8,
+          width: cellWidth - 10,
+          height: imageHeight,
+        });
+      } else {
+        p.image(item.img, { x, y, width: cellWidth, height: cellWidth });
+      }
+    }
+    y += cellHeight + gap;
+  }
+  p.y = y - gap;
+}
+
+function drawPhotoWallFilm(p: Painter, theme: Theme, items: LoadedPhoto[]): void {
+  if (items.length === 0) return;
+  const cols = items.length === 1 ? 1 : 2;
+  const gap = 18;
+  const columnWidth = (p.contentWidth - gap * (cols - 1)) / cols;
+  let y = p.y;
+  for (let start = 0; start < items.length; start += cols) {
+    let rowBottom = y;
+    for (let offset = 0; offset < cols; offset += 1) {
+      const item = items[start + offset];
+      if (!item) continue;
+      const x = p.padding + offset * (columnWidth + gap);
+      const frame = drawFilmFrame(p, item.img, x, y, columnWidth);
+      let cursor = frame.bottom + 14;
+      const caption = measureCaption(p, item.photo, frame.innerWidth, theme);
+      if (caption.height > 0) {
+        cursor = drawCaption(p, caption, {
+          x: x + 10,
+          y: cursor,
+          width: frame.innerWidth,
+          align: 'center',
+          theme,
+          captionColor: theme.ink,
+          metaColor: theme.muted,
+        });
+      }
+      rowBottom = Math.max(rowBottom, cursor);
+    }
+    y = rowBottom + gap;
+  }
+  p.y = y - gap;
+}
+
+function drawPhotoWallMasonry(p: Painter, theme: Theme, items: LoadedPhoto[]): void {
+  if (items.length === 0) return;
+  const gapX = 18;
+  const gapY = 18;
+  const columnWidth = (p.contentWidth - gapX) / 2;
+  const pieces = items.map((item) => {
+    const ratio = item.img.naturalWidth > 0 && item.img.naturalHeight > 0
+      ? item.img.naturalHeight / item.img.naturalWidth
+      : 0.75;
+    const imageHeight = columnWidth * ratio;
+    const caption = measureCaption(p, item.photo, columnWidth, theme);
+    return {
+      item,
+      imageHeight,
+      caption,
+      totalHeight: imageHeight + (caption.height > 0 ? 10 + caption.height : 0),
+    };
+  });
+
+  let split = items.length;
+  if (items.length > 1) {
+    let best = Number.POSITIVE_INFINITY;
+    for (let index = 1; index < items.length; index += 1) {
+      const left = pieces.slice(0, index).reduce((sum, piece) => sum + piece.totalHeight, 0) +
+        gapY * (index - 1);
+      const right = pieces.slice(index).reduce((sum, piece) => sum + piece.totalHeight, 0) +
+        gapY * (items.length - index - 1);
+      const tallest = Math.max(left, right);
+      if (tallest < best) {
+        best = tallest;
+        split = index;
+      }
+    }
+  }
+
+  const drawColumn = (columnItems: typeof pieces, x: number): number => {
+    let y = p.y;
+    for (const piece of columnItems) {
+      p.image(piece.item.img, {
+        x,
+        y,
+        width: columnWidth,
+        height: piece.imageHeight,
+      });
+      y += piece.imageHeight;
+      if (piece.caption.height > 0) {
+        y += 10;
+        y = drawCaption(p, piece.caption, {
+          x,
+          y,
+          width: columnWidth,
+          theme,
+          captionColor: theme.ink,
+          metaColor: theme.muted,
+        });
+      }
+      y += gapY;
+    }
+    return Math.max(p.y, y - gapY);
+  };
+
+  const leftBottom = drawColumn(pieces.slice(0, split), p.padding);
+  const rightBottom = drawColumn(pieces.slice(split), p.padding + columnWidth + gapX);
+  p.y = Math.max(leftBottom, rightBottom);
+}
+
+function buildPhotoWallPainter(
+  items: LoadedPhoto[],
+  template: TemplateId,
+  layout: PhotoWallLayout,
+): { painter: Painter; theme: Theme; height: number } {
+  const theme = THEMES[template];
+  const p = new Painter(EXPORT_WIDTH, theme.padding);
+  drawPhotoWallHeader(p, theme, template);
+  if (layout === 'grid') drawPhotoWallGrid(p, theme, template, items);
+  else if (layout === 'film') drawPhotoWallFilm(p, theme, items);
+  else drawPhotoWallMasonry(p, theme, items);
+  p.space(44);
+
+  const footer = cardFooterSpec(theme, template);
+  p.textAt(TEMPLATE_FOOTERS[template], {
+    x: p.padding,
+    y: p.y,
+    font: footer.font,
+    color: footer.color,
+    align: footer.align,
+    width: p.contentWidth,
+  });
+  p.y += footer.height + 54;
+  return { painter: p, theme, height: Math.max(1, Math.ceil(p.y)) };
+}
+
+// ---------------------------------------------------------------------------
 // Rendering
 // ---------------------------------------------------------------------------
 
@@ -1822,5 +2413,61 @@ export async function exportCoverCard(options: ExportReportOptions): Promise<Exp
     options.coverPhotoId,
     options.template,
   );
+  return renderPainter(painter, height, theme, options.template);
+}
+
+export async function exportAnnualCover(options: ExportReportOptions): Promise<ExportImageResult> {
+  const photoMap = await loadPhotoMap(options.photos);
+  const { painter, theme, height } = buildAnnualCoverPainter(
+    options.report,
+    photoMap,
+    options.coverPhotoId,
+    options.template,
+  );
+  return renderPainter(painter, height, theme, options.template);
+}
+
+export async function exportShareCard34(options: ExportReportOptions): Promise<ExportImageResult> {
+  const photoMap = await loadPhotoMap(options.photos);
+  const { painter, theme, height } = buildQuoteCardPainter(
+    options.report,
+    photoMap,
+    options.coverPhotoId,
+    options.template,
+    'share34',
+  );
+  return renderPainter(painter, height, theme, options.template);
+}
+
+export async function exportStoryCard916(options: ExportReportOptions): Promise<ExportImageResult> {
+  const photoMap = await loadPhotoMap(options.photos);
+  const { painter, theme, height } = buildQuoteCardPainter(
+    options.report,
+    photoMap,
+    options.coverPhotoId,
+    options.template,
+    'story916',
+  );
+  return renderPainter(painter, height, theme, options.template);
+}
+
+export interface ExportPhotoWallOptions {
+  photos: PhotoAsset[];
+  template: TemplateId;
+  layout: PhotoWallLayout;
+}
+
+export async function exportPhotoWall(options: ExportPhotoWallOptions): Promise<ExportImageResult> {
+  if (options.photos.length === 0) {
+    throw new ExportError('还没有可导出到照片墙的照片。');
+  }
+  const photoMap = await loadPhotoMap(options.photos);
+  const items = options.photos
+    .map((photo) => photoMap.get(photo.id))
+    .filter((item): item is LoadedPhoto => item !== undefined);
+  if (items.length === 0) {
+    throw new ExportError('照片加载失败了，请刷新后再试。');
+  }
+  const { painter, theme, height } = buildPhotoWallPainter(items, options.template, options.layout);
   return renderPainter(painter, height, theme, options.template);
 }
