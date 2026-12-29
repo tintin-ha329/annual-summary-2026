@@ -157,9 +157,9 @@ export const REVISION_OPTIONS: {
 }[] = [
   { id: 'concise', label: '精简内容', description: '删掉重复和赘余，把话缩短一点。' },
   { id: 'less_sentimental', label: '减少煽情', description: '少一点情绪渲染，保留事实和真实感受。' },
-  { id: 'less_template', label: '去掉模板感', description: '换掉套路句式和空泛总结。' },
-  { id: 'coherent', label: '加强连贯', description: '让前后句和段落衔接更自然。' },
-  { id: 'keep_voice', label: '保留我的原句', description: '尽量保留你原始素材里的说法。' },
+  { id: 'less_template', label: '减少模板化表达', description: '换掉套路句式和空泛总结。' },
+  { id: 'coherent', label: '增强叙事连贯性', description: '让前后句和段落衔接更自然。' },
+  { id: 'keep_voice', label: '保留用户原句', description: '尽量保留这一段里你写下和改过的句子，不做大幅重写。' },
 ];
 
 export const STEP_LABELS: Record<Step, { full: string; short: string }> = {

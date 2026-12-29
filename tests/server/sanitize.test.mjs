@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizeFull, sanitizeSection, __test } from '../../server/sanitize.mjs';
+import { sanitizeFull, sanitizeLetter, sanitizeSection, __test } from '../../server/sanitize.mjs';
 
 function rawReport(overrides = {}) {
   return {
@@ -77,6 +77,13 @@ test('sanitizeSection trims and accepts wrapped or alternative keys', () => {
   const b = sanitizeSection({ section: { title: '标题', content: '正文' } });
   assert.deepEqual(b, { heading: '标题', body: '正文' });
   assert.throws(() => sanitizeSection({ heading: '', body: '' }), /格式不完整/);
+});
+
+test('sanitizeLetter accepts plain or wrapped letter text and rejects empty output', () => {
+  assert.deepEqual(sanitizeLetter({ text: '  写给未来的一封信。  ' }), { text: '写给未来的一封信。' });
+  assert.deepEqual(sanitizeLetter({ letter: { text: '你好。' } }), { text: '你好。' });
+  assert.deepEqual(sanitizeLetter('直接传来的文本。'), { text: '直接传来的文本。' });
+  assert.throws(() => sanitizeLetter({ text: '   ' }), /格式不完整/);
 });
 
 test('normalizePhotoId only accepts pN or numeric ids', () => {

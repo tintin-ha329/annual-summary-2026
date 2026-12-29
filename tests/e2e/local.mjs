@@ -10,6 +10,7 @@ process.env.BASE_URL = 'http://127.0.0.1:' + server.address().port;
 try {
   await import('./run.mjs');
   if (!process.exitCode) await import('./album.mjs');
+  if (!process.exitCode) await import('./local-revision.mjs');
   if (!process.exitCode) await import('./heic.mjs');
 } finally {
   server.close();

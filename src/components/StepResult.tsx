@@ -6,6 +6,8 @@ import { ShareDialog } from './ShareDialog';
 import { visibleReport } from '../lib/sharing';
 import { storyTopics } from '../lib/interests';
 import { AlbumModulePanel } from './AlbumModulePanel';
+import { LetterRevisionDialog } from './LetterRevisionDialog';
+import { LocalRevisionDialog } from './LocalRevisionDialog';
 import { Modal } from './Modal';
 import { PhotoPickerDialog } from './PhotoPickerDialog';
 import type { PhotoPickTarget } from './PhotoPickerDialog';
@@ -13,17 +15,40 @@ import { RevisionDialog } from './RevisionDialog';
 import type { Proposal } from './RevisionDialog';
 import { ReportSheet } from './ReportSheet';
 import { SourcePanel } from './SourcePanel';
-import { GENERATION_STAGES, LIMITS, TEMPLATE_OPTIONS } from '../data/options';
+import {
+  GENERATION_STAGES,
+  LIMITS,
+  PHOTO_WALL_LAYOUT_LABELS,
+  TEMPLATE_OPTIONS,
+} from '../data/options';
 import { useAIGeneration } from '../hooks/useAIGeneration';
 import { buildAIInput, fingerprintOf } from '../lib/ai';
 import { copyText } from '../lib/clipboard';
-import { ExportError, exportCoverCard, exportReportImage } from '../lib/exporter';
+import {
+  ExportError,
+  exportAnnualCover,
+  exportCoverCard,
+  exportPhotoWall,
+  exportReportImage,
+  exportShareCard34,
+  exportStoryCard916,
+} from '../lib/exporter';
 import { reportToPlainText, safeFilenamePart } from '../lib/reportText';
 import { formatWait } from '../lib/time';
 import { useAppStore } from '../state/AppStore';
 import { useUi } from '../state/UiProvider';
+import type { SectionRevision } from '../types';
 
-type ExportKind = 'long' | 'card';
+type ExportKind = 'long' | 'card' | 'cover' | 'share34' | 'story916' | 'wall';
+
+const EXPORT_LABELS: Record<ExportKind, string> = {
+  long: '长图',
+  card: '分享卡片',
+  cover: '年度封面',
+  share34: '3:4 分享卡片',
+  story916: '9:16 故事卡片',
+  wall: '照片墙',
+};
 
 interface ExportPreview {
   url: string;
@@ -75,15 +100,21 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
     cooldownRemaining,
     runFull,
     runSection,
+    runLetter,
   } = useAIGeneration();
 
   const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [localRevisionTarget, setLocalRevisionTarget] = useState<number | null>(null);
+  const [letterProposal, setLetterProposal] = useState<{ current: string; next: string } | null>(
+    null,
+  );
   const [editing, setEditing] = useState(false);
   const [modulePanelOpen, setModulePanelOpen] = useState(false);
   const [sourcePanelOpen, setSourcePanelOpen] = useState(false);
   const [picker, setPicker] = useState<PhotoPickTarget | null>(null);
   const [exporting, setExporting] = useState<ExportKind | null>(null);
   const [exportPreview, setExportPreview] = useState<ExportPreview | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
   const mountedRef = useRef(true);
   const previewUrlRef = useRef<string | null>(null);
 
@@ -172,6 +203,83 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
     if (mountedRef.current && nextSection) setProposal({ kind: 'section', index: sectionIndex, next: nextSection });
   };
 
+  const openLocalRevision = (sectionIndex: number) => {
+    if (!state.consent) {
+      toast('请先在「生成」步骤勾选数据说明，再使用 AI 修改。', 'info');
+      goToStep(4);
+      return;
+    }
+    if (busy !== null) return;
+    if (cooldownRemaining > 0) {
+      toast(`请 ${formatWait(cooldownRemaining)} 后再试。`, 'info');
+      return;
+    }
+    const section = report?.sections[sectionIndex];
+    if (!section?.body.trim()) {
+      toast('先写一点正文，再使用 AI 修改。', 'info');
+      return;
+    }
+    setLocalRevisionTarget(sectionIndex);
+  };
+
+  const submitLocalRevision = async (revision: SectionRevision) => {
+    if (localRevisionTarget === null || busy !== null) return;
+    const sectionIndex = localRevisionTarget;
+    const section = report?.sections[sectionIndex];
+    if (!section?.body.trim()) {
+      setLocalRevisionTarget(null);
+      toast('先写一点正文，再使用 AI 修改。', 'info');
+      return;
+    }
+    if (!state.consent) {
+      setLocalRevisionTarget(null);
+      toast('请先在「生成」步骤勾选数据说明，再使用 AI 修改。', 'info');
+      goToStep(4);
+      return;
+    }
+    if (cooldownRemaining > 0) {
+      toast(`请 ${formatWait(cooldownRemaining)} 后再试。`, 'info');
+      return;
+    }
+    setLocalRevisionTarget(null);
+    const nextSection = await runSection(state, sectionIndex, revision);
+    if (mountedRef.current && nextSection) {
+      setProposal({ kind: 'section', index: sectionIndex, next: nextSection });
+    }
+  };
+
+  const handlePolishLetter = async () => {
+    if (!state.consent) {
+      toast('请先在「生成」步骤勾选数据说明，再使用 AI 润色。', 'info');
+      goToStep(4);
+      return;
+    }
+    if (busy !== null) return;
+    if (cooldownRemaining > 0) {
+      toast(`请 ${formatWait(cooldownRemaining)} 后再试。`, 'info');
+      return;
+    }
+    const current = state.album.futureLetter.trim();
+    if (!current) {
+      toast('先写下想对 2027 年说的话，再请 AI 润色。', 'info');
+      return;
+    }
+    const next = await runLetter(current);
+    if (mountedRef.current && next) {
+      setLetterProposal({ current, next });
+    }
+  };
+
+  const applyLetterPolish = () => {
+    if (!letterProposal) return;
+    updateAlbum((current) => ({
+      ...current,
+      futureLetter: letterProposal.next.slice(0, LIMITS.futureLetter),
+    }));
+    setLetterProposal(null);
+    toast('已应用润色后的信。', 'success');
+  };
+
   const undo = async () => {
     if (!revision || !report) return;
     const { index, after } = revision;
@@ -240,6 +348,10 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
 
   const handleExport = async (kind: ExportKind) => {
     if (!state.report || exporting) return;
+    if (kind === 'wall' && state.photos.length === 0) {
+      toast('还没有可导出到照片墙的照片。', 'info');
+      return;
+    }
     setExporting(kind);
     try {
       const options = {
@@ -248,13 +360,33 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
         coverPhotoId: state.coverPhotoId,
         template: state.style.template,
       };
-      const result =
-        kind === 'long' ? await exportReportImage(options) : await exportCoverCard(options);
+      let result;
+      if (kind === 'long') result = await exportReportImage(options);
+      else if (kind === 'card') result = await exportCoverCard(options);
+      else if (kind === 'cover') result = await exportAnnualCover(options);
+      else if (kind === 'share34') result = await exportShareCard34(options);
+      else if (kind === 'story916') result = await exportStoryCard916(options);
+      else {
+        result = await exportPhotoWall({
+          photos: state.photos,
+          template: state.style.template,
+          layout: state.album.photoWallLayout,
+        });
+      }
       const safeTitle = safeFilenamePart(state.report.title);
+      const layoutLabel = PHOTO_WALL_LAYOUT_LABELS[state.album.photoWallLayout];
       const filename =
         kind === 'long'
           ? `2026年度总结-${safeTitle}.jpg`
-          : `2026年度总结-分享卡片-${safeTitle}.jpg`;
+          : kind === 'card'
+            ? `2026年度总结-分享卡片-${safeTitle}.jpg`
+            : kind === 'cover'
+              ? `2026年度封面-${safeTitle}.jpg`
+              : kind === 'share34'
+                ? `2026年度总结-3比4分享卡片-${safeTitle}.jpg`
+                : kind === 'story916'
+                  ? `2026年度总结-9比16故事卡片-${safeTitle}.jpg`
+                  : `2026照片墙-${layoutLabel}-${safeTitle}.jpg`;
       const url = URL.createObjectURL(result.blob);
       if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
       previewUrlRef.current = url;
@@ -274,7 +406,9 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
       toast(
         kind === 'long'
           ? '长图已生成，如果浏览器没有自动下载，可在弹窗里保存。'
-          : '分享卡片已生成，如果浏览器没有自动下载，可在弹窗里保存。',
+          : kind === 'card'
+            ? '分享卡片已生成，如果浏览器没有自动下载，可在弹窗里保存。'
+            : `${EXPORT_LABELS[kind]}已生成，如果浏览器没有自动下载，可在弹窗里保存。`,
         'success',
       );
     } catch (error) {
@@ -362,6 +496,23 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
         </div>
       </Modal>
       {proposal && <RevisionDialog proposal={proposal} onClose={() => setProposal(null)} />}
+      {localRevisionTarget !== null && report.sections[localRevisionTarget] ? (
+        <LocalRevisionDialog
+          sectionIndex={localRevisionTarget}
+          section={report.sections[localRevisionTarget]}
+          disabled={busy !== null || cooldownRemaining > 0}
+          onClose={() => setLocalRevisionTarget(null)}
+          onSubmit={(nextRevision) => void submitLocalRevision(nextRevision)}
+        />
+      ) : null}
+      {letterProposal ? (
+        <LetterRevisionDialog
+          current={letterProposal.current}
+          next={letterProposal.next}
+          onClose={() => setLetterProposal(null)}
+          onApply={applyLetterPolish}
+        />
+      ) : null}
       {revision && <div className="undo-bar" role="status">
         {revision.index === null ? '已替换整篇' : '已替换第 ' + (revision.index + 1) + ' 段'} · 刷新前可撤销
         <button type="button" className="text-link" onClick={undo} disabled={busy !== null}>撤销替换</button>
@@ -427,6 +578,15 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
           >
             {exporting === 'card' ? '正在生成卡片…' : '保存分享卡片'}
           </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-small"
+            onClick={() => setMoreOpen(true)}
+            disabled={exporting !== null || busy !== null}
+            aria-haspopup="dialog"
+          >
+            更多导出
+          </button>
           <button type="button" className="btn btn-secondary btn-small" onClick={handleCopyAll}>
             复制全文
           </button>
@@ -478,9 +638,12 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
           events={state.events}
           editing={editing}
           regeneratingIndex={busySectionIndex}
+          aiBusy={busy !== null}
           onChange={updateReport}
           onAlbumChange={updateAlbum}
           onRegenerateSection={handleRegenerateSection}
+          onOpenLocalRevision={openLocalRevision}
+          onPolishLetter={() => void handlePolishLetter()}
           onOpenPicker={(sectionIndex, replaceIndex) =>
             setPicker({ sectionIndex, replaceIndex })
           }
@@ -542,7 +705,7 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
       <Modal
         open={exportPreview !== null}
         onClose={closeExportPreview}
-        title={exportPreview?.kind === 'card' ? '分享卡片已生成' : '长图已生成'}
+        title={exportPreview ? `${EXPORT_LABELS[exportPreview.kind]}已生成` : '导出完成'}
         size="md"
         footer={
           <>
@@ -565,11 +728,11 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
           <div className="export-preview">
             <p className="export-meta">
               {exportPreview.width} × {exportPreview.height} px · {formatBytes(exportPreview.size)}{' '}
-              · 只包含年度总结本身
+              · {exportPreview.kind === 'wall' ? '只包含照片墙本身' : '只包含年度总结本身'}
             </p>
             <img
               src={exportPreview.url}
-              alt={exportPreview.kind === 'card' ? '导出的年度分享卡片' : '导出的年度总结长图'}
+              alt={`导出的${EXPORT_LABELS[exportPreview.kind]}`}
             />
             <p className="inline-note">
               如果浏览器没有自动保存，可以点击「保存图片」；在手机上也可以长按图片保存。
@@ -578,8 +741,76 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
         ) : null}
       </Modal>
 
+      <Modal
+        open={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        title="更多导出"
+        size="md"
+        footer={
+          <button type="button" className="btn btn-secondary" onClick={() => setMoreOpen(false)}>
+            关闭
+          </button>
+        }
+      >
+        <p className="field-help">
+          长图和分享卡片保持原样；下面可以单独导出其他尺寸。照片墙会使用当前照片墙布局。所有导出都只包含作品内容，不会带入页面导航或编辑按钮。
+        </p>
+        <div className="export-more-options">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={exporting !== null || busy !== null}
+            onClick={() => {
+              setMoreOpen(false);
+              void handleExport('cover');
+            }}
+          >
+            年度封面
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={exporting !== null || busy !== null}
+            onClick={() => {
+              setMoreOpen(false);
+              void handleExport('share34');
+            }}
+          >
+            3:4 分享卡片
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={exporting !== null || busy !== null}
+            onClick={() => {
+              setMoreOpen(false);
+              void handleExport('story916');
+            }}
+          >
+            9:16 故事卡片
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={exporting !== null || busy !== null || state.photos.length === 0}
+            onClick={() => {
+              setMoreOpen(false);
+              void handleExport('wall');
+            }}
+          >
+            照片墙（{PHOTO_WALL_LAYOUT_LABELS[state.album.photoWallLayout]}）
+          </button>
+        </div>
+        {state.photos.length === 0 ? (
+          <p className="field-help">先在第二步添加照片，才能导出照片墙。</p>
+        ) : null}
+      </Modal>
+
       {busy === 'section' && <div className="generating-overlay" role="status">
         <div className="generating-card">正在重写这一段…完成后可以对比两个版本。</div>
+      </div>}
+      {busy === 'letter' && <div className="generating-overlay" role="status">
+        <div className="generating-card">正在润色这封信…完成后可以对比前后。</div>
       </div>}
       {busy === 'full' ? (
         <div className="generating-overlay" role="status" aria-live="polite">

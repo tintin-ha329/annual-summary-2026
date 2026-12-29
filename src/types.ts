@@ -199,27 +199,17 @@ export interface GenerateSectionRequest {
   mode: 'section';
   style: StyleCore;
   target: AISectionRaw;
-}
-
-export interface ReviseSectionRequest {
-  mode: 'revise';
-  input: AIInput;
-  style: StyleCore;
-  report: Report;
-  sectionIndex: number;
-  revision: SectionRevision;
+  revision?: SectionRevision;
 }
 
 export interface PolishLetterRequest {
   mode: 'letter';
-  tone: Tone;
   text: string;
 }
 
 export type GenerateRequest =
   | GenerateFullRequest
   | GenerateSectionRequest
-  | ReviseSectionRequest
   | PolishLetterRequest;
 
 export interface AILetterRaw {

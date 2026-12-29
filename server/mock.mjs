@@ -78,11 +78,103 @@ export async function mockFull({ input, style, delayMs }) {
   };
 }
 
-export async function mockSection({ target, delayMs }) {
+function sentencesOf(body) {
+  return (body.match(/[^。！？!?]+[。！？!?]?/g) || []).map((item) => item.trim()).filter(Boolean);
+}
+
+function removeLastSentence(body) {
+  const sentences = sentencesOf(body);
+  if (sentences.length > 1) return sentences.slice(0, -1).join('');
+  return body.slice(0, Math.max(10, Math.ceil(body.length * 0.75))).trim();
+}
+
+function mockRevisionBody(body, revision) {
+  const original = body.trim();
+  const shorten = () => removeLastSentence(original);
+  const calm = () => {
+    const next = original
+      .replace(/[！!]/g, '。')
+      .replace(/(非常|特别|真的|实在太|无比)/g, '');
+    return next.trim() === original ? removeLastSentence(original) : next;
+  };
+  const detemplate = () => {
+    const next = original
+      .replace(/这一年/g, '2026')
+      .replace(/或许/g, '可能')
+      .replace(/其实/g, '')
+      .replace(/总的来说[，,]?/g, '')
+      .replace(/岁月/g, '日子')
+      .replace(/成长/g, '变化')
+      .replace(/未来可期/g, '');
+    return next.trim() === original ? removeLastSentence(original) : next;
+  };
+  const connect = () => {
+    const parts = original.split(/\n{2,}/).filter(Boolean);
+    if (parts.length > 1) return `${parts[0]}\n\n也是在这些时刻里，${parts.slice(1).join('\n\n')}`;
+    return `回头看，${original}`;
+  };
+
+  let next = original;
+  switch (revision.kind) {
+    case 'concise':
+      next = shorten();
+      break;
+    case 'less_sentimental':
+      next = calm();
+      break;
+    case 'less_template':
+      next = detemplate();
+      break;
+    case 'coherent':
+      next = connect();
+      break;
+    case 'keep_voice':
+      break;
+    case 'custom': {
+      const instruction = String(revision.instruction || '');
+      if (/短|精简|压缩|简洁/.test(instruction)) next = shorten();
+      else if (/不煽情|克制|冷静|少.*情绪/.test(instruction)) next = calm();
+      else if (/模板|套话|自然/.test(instruction)) next = detemplate();
+      else if (/连贯|衔接|顺/.test(instruction)) next = connect();
+      else next = removeLastSentence(original);
+      if (next.trim() === original) next = removeLastSentence(original);
+      break;
+    }
+    default:
+      next = original;
+  }
+  if (!next || !next.trim()) next = original;
+  if (next.trim() === original && revision.kind !== 'keep_voice') next = removeLastSentence(original);
+  if (!next || !next.trim()) next = original;
+  return next.trim();
+}
+
+export async function mockSection({ target, delayMs, revision }) {
   await delay(delayMs);
   const body = target.body;
+  if (revision) {
+    return {
+      heading: target.heading || '那些片段',
+      body: mockRevisionBody(body, revision),
+    };
+  }
   return {
     heading: target.heading || '那些片段',
     body: `换一个入口来看，${body.replace(/^你/, '')}\n\n这一版把同一段经历放回了它本来该在的位置。`,
   };
+}
+
+export async function mockLetterPolish({ text, delayMs }) {
+  await delay(delayMs);
+  const original = String(text || '').replace(/\r\n?/g, '\n').trim();
+  if (!original) return { text: '' };
+  if (!/^(亲爱的|给未来|未来的我|致未来|写给自己|2027)/.test(original)) {
+    return { text: `亲爱的自己：\n\n${original}` };
+  }
+  const polished = original
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/！{2,}/g, '！')
+    .replace(/。{2,}/g, '。');
+  return { text: polished || original };
 }

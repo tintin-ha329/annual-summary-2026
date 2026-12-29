@@ -1,13 +1,15 @@
 import { GUIDED_QUESTIONS } from '../data/options';
 import type {
   AIInput,
+  AILetterRaw,
   AIReportRaw,
   AISectionRaw,
   DraftState,
-  GenerateFullRequest,
+  GenerateRequest,
   GenerateSectionRequest,
   Report,
   ReportSection,
+  SectionRevision,
   StyleCore,
 } from '../types';
 import { uid } from './ids';
@@ -117,11 +119,12 @@ interface GenerateResponse<T> {
   requestId?: string;
   report?: T;
   section?: T;
+  letter?: T;
 }
 
 const CLIENT_TIMEOUT_MS = 135_000;
 
-async function postGenerate<T>(payload: GenerateFullRequest | GenerateSectionRequest): Promise<T> {
+async function postGenerate<T>(payload: GenerateRequest): Promise<T> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
   let response: Response;
@@ -179,7 +182,10 @@ async function postGenerate<T>(payload: GenerateFullRequest | GenerateSectionReq
   if (payload.mode === 'section' && !data?.section) {
     throw new AIRequestError('AI 返回的内容格式不完整，请再试一次。', 'BAD_RESPONSE');
   }
-  return (payload.mode === 'full' ? data?.report : data?.section) as T;
+  if (payload.mode === 'letter' && !data?.letter) {
+    throw new AIRequestError('AI 返回的内容格式不完整，请再试一次。', 'BAD_RESPONSE');
+  }
+  return (payload.mode === 'full' ? data?.report : payload.mode === 'section' ? data?.section : data?.letter) as T;
 }
 
 export async function generateFullReport(state: DraftState): Promise<Report> {
@@ -255,6 +261,7 @@ export async function generateFullReport(state: DraftState): Promise<Report> {
 export async function regenerateSectionText(
   state: DraftState,
   sectionIndex: number,
+  revision?: SectionRevision,
 ): Promise<AISectionRaw> {
   if (!state.report) {
     throw new AIRequestError('还没有可以编辑的年度总结。', 'NO_REPORT');
@@ -262,13 +269,32 @@ export async function regenerateSectionText(
   const target = state.report.sections[sectionIndex];
   if (!target?.body.trim()) throw new AIRequestError('先写一点正文，再换一版。', 'NO_SECTION');
   // Never serialize Report here: inputFingerprint itself contains the original materials.
-  const raw = await postGenerate<AISectionRaw>({
+  const payload: GenerateSectionRequest = {
     mode: 'section',
     style: styleCore(state.style),
     target: { heading: target.heading, body: target.body },
-  });
+  };
+  if (revision) {
+    payload.revision =
+      revision.kind === 'custom'
+        ? { kind: 'custom', instruction: (revision.instruction || '').trim() }
+        : { kind: revision.kind };
+  }
+  const raw = await postGenerate<AISectionRaw>(payload);
   if (!raw || typeof raw.heading !== 'string' || typeof raw.body !== 'string') {
     throw new AIRequestError('AI 返回的内容格式不完整，请再试一次。', 'BAD_RESPONSE');
   }
   return { heading: raw.heading.trim(), body: raw.body.trim() };
+}
+
+export async function polishLetterText(text: string): Promise<string> {
+  const raw = await postGenerate<AILetterRaw>({ mode: 'letter', text });
+  if (!raw || typeof raw.text !== 'string') {
+    throw new AIRequestError('AI 返回的内容格式不完整，请再试一次。', 'BAD_RESPONSE');
+  }
+  const polished = raw.text.trim();
+  if (!polished) {
+    throw new AIRequestError('AI 没有返回润色后的内容，请再试一次。', 'BAD_RESPONSE');
+  }
+  return polished;
 }

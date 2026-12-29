@@ -1,8 +1,13 @@
 import { config } from './config.mjs';
 import { AppError } from './errors.mjs';
-import { buildFullMessages, buildSectionMessages, maxTokensFor } from './prompts.mjs';
-import { sanitizeFull, sanitizeSection } from './sanitize.mjs';
-import { mockFull, mockSection } from './mock.mjs';
+import {
+  buildFullMessages,
+  buildLetterMessages,
+  buildSectionMessages,
+  maxTokensFor,
+} from './prompts.mjs';
+import { sanitizeFull, sanitizeLetter, sanitizeSection } from './sanitize.mjs';
+import { mockFull, mockLetterPolish, mockSection } from './mock.mjs';
 import { extractionMessages, verifiedQuotes, writingMessages } from './facts.mjs';
 
 function logEvent(event) {
@@ -200,11 +205,11 @@ export async function generateFull({ input, style, facts }) {
   );
 }
 
-export async function generateSection({ target, style }) {
+export async function generateSection({ target, style, revision }) {
   let raw;
   if (config.ai.mock) {
     const startedAt = Date.now();
-    raw = await mockSection({ target, delayMs: config.mockDelayMs });
+    raw = await mockSection({ target, delayMs: config.mockDelayMs, revision });
     logEvent({
       event: 'ai_call',
       kind: 'section',
@@ -214,11 +219,34 @@ export async function generateSection({ target, style }) {
     });
   } else {
     raw = await callModel({
-      messages: buildSectionMessages({ target, style }),
+      messages: buildSectionMessages({ target, style, revision }),
       maxTokens: 1600,
-      temperature: 0.95,
+      temperature: revision ? (revision.kind === 'keep_voice' ? 0.4 : 0.65) : 0.95,
       kind: 'section',
     });
   }
   return sanitizeSection(raw);
+}
+
+export async function generateLetterPolish({ text }) {
+  let raw;
+  if (config.ai.mock) {
+    const startedAt = Date.now();
+    raw = await mockLetterPolish({ text, delayMs: config.mockDelayMs });
+    logEvent({
+      event: 'ai_call',
+      kind: 'letter',
+      model: 'mock',
+      durationMs: Date.now() - startedAt,
+      mock: true,
+    });
+  } else {
+    raw = await callModel({
+      messages: buildLetterMessages({ text }),
+      maxTokens: 5000,
+      temperature: 0.45,
+      kind: 'letter',
+    });
+  }
+  return sanitizeLetter(raw);
 }

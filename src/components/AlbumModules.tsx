@@ -502,6 +502,8 @@ export function FutureModule({
   onFutureMessageChange,
   onWishesChange,
   onLetterChange,
+  onPolishLetter,
+  polishDisabled = false,
 }: {
   futureMessage: string;
   wishes: WishItem[];
@@ -510,6 +512,8 @@ export function FutureModule({
   onFutureMessageChange: (value: string) => void;
   onWishesChange: (wishes: WishItem[]) => void;
   onLetterChange: (value: string) => void;
+  onPolishLetter?: () => void;
+  polishDisabled?: boolean;
 }) {
   const visibleWishes = displayWishes(wishes);
   const hasFuture = Boolean(futureMessage.trim() || visibleWishes.length || futureLetter.trim());
@@ -595,6 +599,19 @@ export function FutureModule({
               aria-label="写给未来自己的信"
               onChange={(event) => onLetterChange(event.target.value)}
             />
+            {onPolishLetter ? (
+              <div className="r-module-edit-actions">
+                <button
+                  type="button"
+                  className="btn-text btn-text--small"
+                  onClick={onPolishLetter}
+                  disabled={polishDisabled || !futureLetter.trim()}
+                >
+                  AI 润色
+                </button>
+                <span className="r-edit-note">只发送这封信，不会添加新的事实。</span>
+              </div>
+            ) : null}
           </div>
         </>
       ) : (

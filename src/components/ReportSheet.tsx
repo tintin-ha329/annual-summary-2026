@@ -30,9 +30,12 @@ export interface ReportSheetProps {
   events: YearEvent[];
   editing: boolean;
   regeneratingIndex: number | null;
+  aiBusy?: boolean;
   onChange: (updater: (report: Report) => Report) => void;
   onAlbumChange: (updater: (album: AlbumState) => AlbumState) => void;
   onRegenerateSection: (index: number) => void;
+  onOpenLocalRevision: (index: number) => void;
+  onPolishLetter: () => void;
   onOpenPicker: (sectionIndex: number, replaceIndex: number | null) => void;
   onAddEvent: () => void;
   onUpdateEvent: (id: string, patch: Partial<Pick<YearEvent, 'month' | 'description'>>) => void;
@@ -86,9 +89,12 @@ export function ReportSheet({
   events,
   editing,
   regeneratingIndex,
+  aiBusy = false,
   onChange,
   onAlbumChange,
   onRegenerateSection,
+  onOpenLocalRevision,
+  onPolishLetter,
   onOpenPicker,
   onAddEvent,
   onUpdateEvent,
@@ -228,7 +234,7 @@ export function ReportSheet({
                           regenerating ? 'is-loading' : ''
                         }`}
                         onClick={() => onRegenerateSection(sectionIndex)}
-                        disabled={regeneratingIndex !== null}
+                        disabled={aiBusy || regeneratingIndex !== null}
                       >
                         {regenerating ? '正在重写…' : '换一版'}
                       </button>
@@ -311,6 +317,16 @@ export function ReportSheet({
                         }
                       />
                       <div className="r-section-edit-actions">
+                        {section.body.trim() ? (
+                          <button
+                            type="button"
+                            className="btn-text btn-text--small"
+                            onClick={() => onOpenLocalRevision(sectionIndex)}
+                            disabled={aiBusy}
+                          >
+                            AI 局部修改
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           className="btn-text btn-text--small"
@@ -422,6 +438,8 @@ export function ReportSheet({
                 futureLetter: value.slice(0, LIMITS.futureLetter),
               }))
             }
+            onPolishLetter={onPolishLetter}
+            polishDisabled={aiBusy}
           />
         );
 

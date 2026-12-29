@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { countFactChars, validateGenerateRequest } from '../../server/validate.mjs';
 
-import { buildSectionMessages } from '../../server/prompts.mjs';
+import { buildLetterMessages, buildSectionMessages } from '../../server/prompts.mjs';
 
 const style = { tone: 'warm', structure: 'chronological', length: 'medium' };
 
@@ -75,6 +75,72 @@ test('only the target heading, body and style can reach the rewrite model', () =
   assert.equal(validateGenerateRequest({ ...request, target: { ...target, body: '  ' } }).ok, false);
   const prompt = JSON.stringify(buildSectionMessages({ ...request, ...privateFields }));
   assert.match(prompt, /手改正文/);
+  assert.doesNotMatch(prompt, /不要发送/);
+});
+
+test('local revisions keep only the target, style and one normalized revision instruction', () => {
+  const base = { mode: 'section', target: { heading: '小标题', body: '手改正文' }, style };
+  for (const kind of ['concise', 'less_sentimental', 'less_template', 'coherent', 'keep_voice']) {
+    const result = validateGenerateRequest({ ...base, revision: { kind } });
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.value, { ...base, revision: { kind } });
+    const prompt = JSON.stringify(buildSectionMessages(result.value));
+    assert.match(prompt, /手改正文/);
+    assert.doesNotMatch(prompt, /不要发送/);
+  }
+
+  const custom = validateGenerateRequest({
+    ...base,
+    revision: { kind: 'custom', instruction: '  更口语一点  ' },
+  });
+  assert.equal(custom.ok, true);
+  assert.deepEqual(custom.value.revision, { kind: 'custom', instruction: '更口语一点' });
+  assert.match(JSON.stringify(buildSectionMessages(custom.value)), /更口语一点/);
+
+  assert.equal(
+    validateGenerateRequest({
+      ...base,
+      revision: { kind: 'concise' },
+      input: { freeText: '不要发送' },
+    }).ok,
+    false,
+  );
+});
+
+test('custom revision instructions are required and preset revisions reject stray text', () => {
+  const base = { mode: 'section', target: { heading: '小标题', body: '手改正文' }, style };
+  assert.equal(
+    validateGenerateRequest({ ...base, revision: { kind: 'custom', instruction: '   ' } }).ok,
+    false,
+  );
+  assert.equal(
+    validateGenerateRequest({ ...base, revision: { kind: 'custom', instruction: '字'.repeat(201) } }).ok,
+    false,
+  );
+  assert.equal(
+    validateGenerateRequest({ ...base, revision: { kind: 'concise', instruction: '多余的话' } }).ok,
+    false,
+  );
+  assert.equal(validateGenerateRequest({ ...base, revision: { kind: 'unknown' } }).ok, false);
+});
+
+test('letter polish carries only the letter text', () => {
+  const request = { mode: 'letter', text: '  亲爱的自己：今年的日落很好。  ' };
+  const result = validateGenerateRequest(request);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.value, { mode: 'letter', text: '亲爱的自己：今年的日落很好。' });
+  assert.equal(
+    validateGenerateRequest({
+      ...request,
+      tone: 'warm',
+      input: { freeText: '不要发送' },
+      report: { opening: '不要发送' },
+    }).ok,
+    false,
+  );
+  assert.equal(validateGenerateRequest({ mode: 'letter', text: '   ' }).ok, false);
+  const prompt = JSON.stringify(buildLetterMessages({ text: '亲爱的自己：今年的日落很好。', report: { secret: '不要发送' } }));
+  assert.match(prompt, /亲爱的自己/);
   assert.doesNotMatch(prompt, /不要发送/);
 });
 

@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { config } from './config.mjs';
 import { AppError } from './errors.mjs';
 import { validateGenerateRequest } from './validate.mjs';
-import { generateFull, generateSection } from './ai.mjs';
+import { generateFull, generateLetterPolish, generateSection } from './ai.mjs';
 import { createRateLimiter } from './rateLimit.mjs';
 import { createShareStore, shareRouter } from './shares.mjs';
 
@@ -142,8 +142,10 @@ export function createApp(options = {}) {
       let result;
       if (value.mode === 'full') {
         result = await generateFull({ input: value.input, style: value.style });
-      } else {
+      } else if (value.mode === 'section') {
         result = await generateSection(value);
+      } else {
+        result = await generateLetterPolish({ text: value.text });
       }
 
       logEvent({
@@ -156,8 +158,10 @@ export function createApp(options = {}) {
 
       if (value.mode === 'full') {
         res.json({ ok: true, report: result, requestId });
-      } else {
+      } else if (value.mode === 'section') {
         res.json({ ok: true, section: result, requestId });
+      } else {
+        res.json({ ok: true, letter: result, requestId });
       }
     } catch (error) {
       const isAppError = error instanceof AppError;

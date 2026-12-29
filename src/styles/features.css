@@ -1,0 +1,133 @@
+/* Local AI revision dialog. Kept separate from the approved visual theme. */
+
+.local-revision-source {
+  max-height: 220px;
+  margin: 14px 0 18px;
+  padding: 14px 16px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 253, 248, 0.62);
+}
+
+.local-revision-source > span {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.local-revision-source strong {
+  display: block;
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.local-revision-source p {
+  margin: 8px 0 0;
+  color: var(--ink-soft);
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.local-revision-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.local-revision-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 253, 248, 0.55);
+  color: var(--ink);
+  text-align: left;
+  transition:
+    border-color 0.18s ease,
+    background-color 0.18s ease;
+}
+
+.local-revision-option:hover:not(:disabled) {
+  border-color: var(--olive);
+  background: var(--paper-light);
+}
+
+.local-revision-option:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.local-revision-option strong {
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.local-revision-option span {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.local-revision-custom {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.local-revision-custom textarea {
+  min-height: 76px;
+}
+
+.local-revision-custom-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-top: 8px;
+}
+
+.local-revision-custom-count {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.export-more-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0 10px;
+}
+
+.export-more-options .btn {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+@media (max-width: 640px) {
+  .local-revision-options,
+  .export-more-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .local-revision-source {
+    max-height: 190px;
+  }
+}

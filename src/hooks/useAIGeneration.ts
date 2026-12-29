@@ -5,9 +5,10 @@ import {
   buildAIInput,
   countFactChars,
   generateFullReport,
+  polishLetterText,
   regenerateSectionText,
 } from '../lib/ai';
-import type { AISectionRaw, DraftState, Report } from '../types';
+import type { AISectionRaw, DraftState, Report, SectionRevision } from '../types';
 import { useUi } from '../state/UiProvider';
 
 export interface GenerationError {
@@ -17,14 +18,19 @@ export interface GenerationError {
 }
 
 export interface AIGenerationValue {
-  busy: 'full' | 'section' | null;
+  busy: 'full' | 'section' | 'letter' | null;
   busySectionIndex: number | null;
   fullError: GenerationError | null;
   clearFullError: () => void;
   stageIndex: number;
   cooldownRemaining: number;
   runFull: (state: DraftState) => Promise<Report | null>;
-  runSection: (state: DraftState, sectionIndex: number) => Promise<AISectionRaw | null>;
+  runSection: (
+    state: DraftState,
+    sectionIndex: number,
+    revision?: SectionRevision,
+  ) => Promise<AISectionRaw | null>;
+  runLetter: (text: string) => Promise<string | null>;
 }
 
 function toGenerationError(error: unknown): GenerationError {
@@ -39,7 +45,7 @@ function toGenerationError(error: unknown): GenerationError {
 
 export function useAIGeneration(): AIGenerationValue {
   const { toast } = useUi();
-  const [busy, setBusy] = useState<'full' | 'section' | null>(null);
+  const [busy, setBusy] = useState<'full' | 'section' | 'letter' | null>(null);
   const [busySectionIndex, setBusySectionIndex] = useState<number | null>(null);
   const [fullError, setFullError] = useState<GenerationError | null>(null);
   const [stageIndex, setStageIndex] = useState(0);
@@ -111,13 +117,17 @@ export function useAIGeneration(): AIGenerationValue {
   }, []);
 
   const runSection = useCallback(
-    async (state: DraftState, sectionIndex: number): Promise<AISectionRaw | null> => {
+    async (
+      state: DraftState,
+      sectionIndex: number,
+      revision?: SectionRevision,
+    ): Promise<AISectionRaw | null> => {
       if (busyRef.current) return null;
       busyRef.current = true;
       setBusy('section');
       setBusySectionIndex(sectionIndex);
       try {
-        return await regenerateSectionText(state, sectionIndex);
+        return await regenerateSectionText(state, sectionIndex, revision);
       } catch (error) {
         const info = toGenerationError(error);
         if (info.retryAfter) {
@@ -136,6 +146,27 @@ export function useAIGeneration(): AIGenerationValue {
     [toast],
   );
 
+  const runLetter = useCallback(async (text: string): Promise<string | null> => {
+    if (busyRef.current) return null;
+    busyRef.current = true;
+    setBusy('letter');
+    try {
+      return await polishLetterText(text);
+    } catch (error) {
+      const info = toGenerationError(error);
+      if (info.retryAfter) {
+        const until = Date.now() + info.retryAfter * 1000;
+        setCooldownUntil(until);
+        setNow(Date.now());
+      }
+      toast(info.message, 'error');
+      return null;
+    } finally {
+      busyRef.current = false;
+      setBusy(null);
+    }
+  }, [toast]);
+
   const clearFullError = useCallback(() => setFullError(null), []);
 
   return {
@@ -147,5 +178,6 @@ export function useAIGeneration(): AIGenerationValue {
     cooldownRemaining,
     runFull,
     runSection,
+    runLetter,
   };
 }

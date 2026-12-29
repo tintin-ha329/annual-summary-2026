@@ -25,10 +25,16 @@ const photoSchema = z.object({
   association: z.string().max(300).default(''),
 });
 
+const revisionSchema = z.strictObject({
+  kind: z.enum(['concise', 'less_sentimental', 'less_template', 'coherent', 'keep_voice', 'custom']),
+  instruction: z.string().max(200).default(''),
+});
+
 const sectionSchema = z.strictObject({
   mode: z.literal('section'),
   style: styleSchema,
   target: z.strictObject({ heading: z.string().max(80), body: z.string().max(8000) }),
+  revision: revisionSchema.optional(),
 });
 
 const requestSchema = z.strictObject({
@@ -40,6 +46,11 @@ const requestSchema = z.strictObject({
     photos: z.array(photoSchema).max(20).default([]),
   }),
   style: styleSchema,
+});
+
+const letterSchema = z.strictObject({
+  mode: z.literal('letter'),
+  text: z.string().max(5000),
 });
 
 function cleanText(value) {
@@ -94,14 +105,43 @@ function invalid(code, message) {
 }
 
 export function validateGenerateRequest(body) {
+  if (body?.mode === 'letter') {
+    const parsed = letterSchema.safeParse(body);
+    if (!parsed.success) {
+      return invalid('BAD_REQUEST', '请检查要润色的信件内容，刷新页面后再试。');
+    }
+    const text = cleanText(parsed.data.text);
+    if (!text) {
+      return invalid('BAD_REQUEST', '先写一点内容，再润色这封信。');
+    }
+    return { ok: true, value: { mode: 'letter', text } };
+  }
   if (body?.mode === 'section') {
     const parsed = sectionSchema.safeParse(body);
     if (!parsed.success || !cleanText(parsed.data.target.body)) {
       return invalid('BAD_REQUEST', '请检查要重写的段落，刷新页面后再试。');
     }
-    const { target, style } = parsed.data;
+    const { target, style, revision } = parsed.data;
+    let cleanRevision;
+    if (revision) {
+      const instruction = cleanText(revision.instruction);
+      if (revision.kind === 'custom') {
+        if (!instruction) {
+          return invalid('BAD_REQUEST', '请填写自定义修改指令。');
+        }
+        cleanRevision = { kind: revision.kind, instruction };
+      } else {
+        if (instruction) {
+          return invalid('BAD_REQUEST', '这个修改方式不需要额外指令。');
+        }
+        cleanRevision = { kind: revision.kind };
+      }
+    }
     return { ok: true, value: {
-      mode: 'section', style, target: { heading: cleanText(target.heading), body: cleanText(target.body) },
+      mode: 'section',
+      style,
+      target: { heading: cleanText(target.heading), body: cleanText(target.body) },
+      ...(cleanRevision ? { revision: cleanRevision } : {}),
     } };
   }
   const parsed = requestSchema.safeParse(body);

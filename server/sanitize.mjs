@@ -204,4 +204,17 @@ export function sanitizeSection(rawInput) {
   return { heading, body };
 }
 
+export function sanitizeLetter(rawInput) {
+  let raw = rawInput;
+  if (typeof raw === 'string') raw = { text: raw };
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    if (raw.letter && typeof raw.letter === 'object' && !Array.isArray(raw.letter)) raw = raw.letter;
+    else if (raw.data && typeof raw.data === 'object' && !Array.isArray(raw.data)) raw = raw.data;
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw badOutput();
+  const text = cleanText(pick(raw, ['text', 'letter', 'body', 'content']), 5000);
+  if (!text) throw badOutput();
+  return { text };
+}
+
 export const __test = { cleanText, normalizePhotoId };
