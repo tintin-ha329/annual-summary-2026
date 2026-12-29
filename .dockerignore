@@ -1,0 +1,13 @@
+node_modules
+dist
+.env
+.env.*
+.npm-cache
+.pnpm-store
+.tools
+.tmp-heif
+pnpm-lock.yaml
+.git
+.gitignore
+tests
+*.log

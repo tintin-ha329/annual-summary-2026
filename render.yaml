@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: annual-summary-2026
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /api/health
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MOCK_AI
+        value: "0"
+      - key: DEEPSEEK_MODEL
+        value: deepseek-flash
+      - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: TRUST_PROXY
+        value: "1"
+      - key: HOST
+        value: "0.0.0.0"
+      - key: PER_IP_WINDOW_LIMIT
+        value: "8"
+      - key: PER_IP_WINDOW_MS
+        value: "600000"
+      - key: PER_IP_DAILY_LIMIT
+        value: "30"
+      - key: GLOBAL_DAILY_LIMIT
+        value: "120"
+      - key: AI_TIMEOUT_MS
+        value: "120000"
