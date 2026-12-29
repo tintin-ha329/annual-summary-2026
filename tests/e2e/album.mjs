@@ -11,7 +11,10 @@ const fixtures = ['photo-field.jpg', 'photo-desk.jpg'].map((name) =>
 );
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
-const context = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
+const context = await browser.newContext({
+  viewport: { width: 1280, height: 1000 },
+  acceptDownloads: true,
+});
 const page = await context.newPage();
 const errors = [];
 page.on('console', (message) => {
@@ -114,6 +117,44 @@ try {
   await page.waitForTimeout(200);
   assert.ok(await page.locator('[data-album-module="data"]').getByText('读完的书').isVisible());
   summary.themeSwitchKeepsAlbum = true;
+
+  await page.evaluate(() => {
+    window.__albumLongSource = '';
+    const observer = new MutationObserver(() => {
+      const node = document.querySelector('[data-album-export-source] .report-sheet');
+      if (node && !window.__albumLongSource) window.__albumLongSource = node.innerText;
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+  });
+  const longDownload = page
+    .waitForEvent('download', { timeout: 120000 })
+    .catch(() => null);
+  await page.getByRole('button', { name: '保存长图', exact: true }).click();
+  const exportPreview = page.locator('.export-preview');
+  await exportPreview.waitFor({ state: 'visible', timeout: 120000 });
+  const exportModal = page.locator('.modal').filter({ has: exportPreview });
+  assert.match(await exportModal.locator('.modal-title').innerText(), /长图已生成/);
+  let download = await longDownload;
+  if (!download) {
+    const [fallback] = await Promise.all([
+      page.waitForEvent('download', { timeout: 30000 }),
+      exportModal.locator('.modal-foot').getByRole('link', { name: '保存图片' }).click(),
+    ]);
+    download = fallback;
+  }
+  const albumLongPath = path.join(artifacts, 'export-album-long.jpg');
+  await download.saveAs(albumLongPath);
+  assert.ok(fs.statSync(albumLongPath).size > 50000);
+  const exportedSource = await page.evaluate(() => window.__albumLongSource || '');
+  assert.match(exportedSource, /读完的书/);
+  assert.match(exportedSource, /操场上的那场日落/);
+  assert.match(exportedSource, /继续跑步，读完二十本书/);
+  await page.waitForFunction(() => !document.querySelector('[data-album-export-source]'), null, {
+    timeout: 10000,
+  });
+  await exportModal.locator('.modal-foot').getByRole('button', { name: '关闭', exact: true }).click();
+  await exportPreview.waitFor({ state: 'hidden' });
+  summary.albumLongExport = { file: albumLongPath, size: fs.statSync(albumLongPath).size };
 
   await page.screenshot({ path: path.join(artifacts, 'album-desktop.png'), fullPage: true });
 

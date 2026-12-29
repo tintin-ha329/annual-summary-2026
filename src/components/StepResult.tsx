@@ -29,7 +29,6 @@ import {
   exportAnnualCover,
   exportCoverCard,
   exportPhotoWall,
-  exportReportImage,
   exportShareCard34,
   exportStoryCard916,
 } from '../lib/exporter';
@@ -116,6 +115,7 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
   const [exportPreview, setExportPreview] = useState<ExportPreview | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const mountedRef = useRef(true);
+  const albumCaptureRef = useRef<HTMLDivElement>(null);
   const previewUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -361,8 +361,17 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
         template: state.style.template,
       };
       let result;
-      if (kind === 'long') result = await exportReportImage(options);
-      else if (kind === 'card') result = await exportCoverCard(options);
+      if (kind === 'long') {
+        const { exportAlbumPreview } = await import('../lib/albumPreviewExport');
+        await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+        let node: HTMLElement | null = null;
+        for (let attempt = 0; attempt < 20 && !node; attempt += 1) {
+          node = albumCaptureRef.current?.querySelector<HTMLElement>('.report-sheet') ?? null;
+          if (!node) await new Promise<void>((resolve) => window.setTimeout(resolve, 30));
+        }
+        if (!node) throw new ExportError('纪念册预览还没有准备好，请重新点击导出。');
+        result = await exportAlbumPreview(node);
+      } else if (kind === 'card') result = await exportCoverCard(options);
       else if (kind === 'cover') result = await exportAnnualCover(options);
       else if (kind === 'share34') result = await exportShareCard34(options);
       else if (kind === 'story916') result = await exportStoryCard916(options);
@@ -613,7 +622,7 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
         </div>
 
         <p className="toolbar-note">
-          版式与纪念册模块仅用于本机编辑。互动年报与分享使用年报正文，分享前请核对访客预览。单段重写只发送该段的小标题、正文和写作设置。
+          长图会按当前纪念册预览导出，包含版式、模块顺序与显隐；互动年报和分享链接仍使用年报正文。单段重写只发送该段的小标题、正文和写作设置。
         </p>
       </div>
 
@@ -652,6 +661,43 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
           onRemoveEvent={removeEvent}
         />
       </div>
+
+      {exporting === 'long' ? (
+        <div
+          ref={albumCaptureRef}
+          className="album-export-source"
+          data-album-export-source="true"
+          aria-hidden="true"
+          style={{
+            position: 'fixed',
+            left: '-10000px',
+            top: 0,
+            width: '760px',
+            zIndex: -1,
+            pointerEvents: 'none',
+          }}
+        >
+          <ReportSheet
+            report={report}
+            photos={state.photos}
+            template={state.style.template}
+            coverPhotoId={state.coverPhotoId}
+            album={state.album}
+            events={state.events}
+            editing={false}
+            regeneratingIndex={null}
+            onChange={() => undefined}
+            onAlbumChange={() => undefined}
+            onRegenerateSection={() => undefined}
+            onOpenLocalRevision={() => undefined}
+            onPolishLetter={() => undefined}
+            onOpenPicker={() => undefined}
+            onAddEvent={() => undefined}
+            onUpdateEvent={() => undefined}
+            onRemoveEvent={() => undefined}
+          />
+        </div>
+      ) : null}
 
       <section className="moments-block" aria-labelledby="moments-title">
         <div className="moments-head">
@@ -728,7 +774,12 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
           <div className="export-preview">
             <p className="export-meta">
               {exportPreview.width} × {exportPreview.height} px · {formatBytes(exportPreview.size)}{' '}
-              · {exportPreview.kind === 'wall' ? '只包含照片墙本身' : '只包含年度总结本身'}
+              ·{' '}
+              {exportPreview.kind === 'long'
+                ? '只包含当前纪念册完整内容'
+                : exportPreview.kind === 'wall'
+                  ? '只包含照片墙本身'
+                  : '只包含年度总结本身'}
             </p>
             <img
               src={exportPreview.url}
@@ -753,7 +804,7 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
         }
       >
         <p className="field-help">
-          长图和分享卡片保持原样；下面可以单独导出其他尺寸。照片墙会使用当前照片墙布局。所有导出都只包含作品内容，不会带入页面导航或编辑按钮。
+          长图已按当前纪念册预览导出，包含全部模块、顺序和显隐；分享卡片保持原有样式。下面可以单独导出其他尺寸。照片墙会使用当前照片墙布局。所有导出都只包含作品内容，不会带入页面导航或编辑按钮。
         </p>
         <div className="export-more-options">
           <button

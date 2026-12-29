@@ -23,7 +23,7 @@ const CSP = [
   "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' blob:",
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
-  "connect-src 'self'",
+  "connect-src 'self' blob: data:",
   "font-src 'self' data:",
   "media-src 'self' blob:",
   "object-src 'none'",
