@@ -5,13 +5,15 @@ import { Story } from './Story';
 import { ShareDialog } from './ShareDialog';
 import { visibleReport } from '../lib/sharing';
 import { storyTopics } from '../lib/interests';
+import { AlbumModulePanel } from './AlbumModulePanel';
 import { Modal } from './Modal';
 import { PhotoPickerDialog } from './PhotoPickerDialog';
 import type { PhotoPickTarget } from './PhotoPickerDialog';
 import { RevisionDialog } from './RevisionDialog';
 import type { Proposal } from './RevisionDialog';
 import { ReportSheet } from './ReportSheet';
-import { GENERATION_STAGES, TEMPLATE_OPTIONS } from '../data/options';
+import { SourcePanel } from './SourcePanel';
+import { GENERATION_STAGES, LIMITS, TEMPLATE_OPTIONS } from '../data/options';
 import { useAIGeneration } from '../hooks/useAIGeneration';
 import { buildAIInput, fingerprintOf } from '../lib/ai';
 import { copyText } from '../lib/clipboard';
@@ -56,6 +58,10 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
     updateReport,
     revision,
     undoReplacement,
+    updateAlbum,
+    addEvent,
+    updateEvent,
+    removeEvent,
     previousStep,
     goToStep,
   } = useAppStore();
@@ -73,6 +79,8 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
 
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [editing, setEditing] = useState(false);
+  const [modulePanelOpen, setModulePanelOpen] = useState(false);
+  const [sourcePanelOpen, setSourcePanelOpen] = useState(false);
   const [picker, setPicker] = useState<PhotoPickTarget | null>(null);
   const [exporting, setExporting] = useState<ExportKind | null>(null);
   const [exportPreview, setExportPreview] = useState<ExportPreview | null>(null);
@@ -106,6 +114,19 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
   }, [busy]);
 
   const report = state.report;
+
+  const toggleEditing = () => {
+    if (editing && report) {
+      const cleaned = report.keywords
+        .map((keyword) => keyword.trim())
+        .filter(Boolean)
+        .slice(0, LIMITS.maxKeywords);
+      if (JSON.stringify(cleaned) !== JSON.stringify(report.keywords)) {
+        updateReport((current) => ({ ...current, keywords: cleaned }));
+      }
+    }
+    setEditing((current) => !current);
+  };
 
   const handleRegenerateAll = async () => {
     if (!report) return;
@@ -297,7 +318,7 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
           这就是你的 2026
         </h1>
         <p className="step-lead">
-          请先核对文字和配图。编辑会更新你的互动年报，已创建的链接保持原样。
+          请先核对文字和配图。修改正文会更新你的互动年报，已创建的链接保持原样。
         </p>
         {stale ? (
           <div className="stale-banner" role="status">
@@ -361,14 +382,32 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
               </button>
             ))}
           </div>
-          <button className="btn btn-secondary btn-small" onClick={() => setChecking(true)}>核对素材</button>
-          <button
-            type="button"
-            className={`btn btn-secondary btn-small ${editing ? 'is-active' : ''}`}
-            onClick={() => setEditing((current) => !current)}
-          >
-            {editing ? '完成编辑' : '编辑文字'}
-          </button>
+          <div className="toolbar-tools">
+            <button type="button" className="btn btn-secondary btn-small" onClick={() => setChecking(true)}>核对素材</button>
+            <button
+              type="button"
+              className={`btn btn-secondary btn-small ${modulePanelOpen ? 'is-active' : ''}`}
+              aria-expanded={modulePanelOpen}
+              onClick={() => setModulePanelOpen((current) => !current)}
+            >
+              模块
+            </button>
+            <button
+              type="button"
+              className={`btn btn-secondary btn-small ${sourcePanelOpen ? 'is-active' : ''}`}
+              aria-expanded={sourcePanelOpen}
+              onClick={() => setSourcePanelOpen((current) => !current)}
+            >
+              原始素材
+            </button>
+            <button
+              type="button"
+              className={`btn btn-secondary btn-small ${editing ? 'is-active' : ''}`}
+              onClick={toggleEditing}
+            >
+              {editing ? '完成编辑' : '编辑文字'}
+            </button>
+          </div>
         </div>
 
         <div className="toolbar-row toolbar-row--actions">
@@ -414,23 +453,40 @@ export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: 
         </div>
 
         <p className="toolbar-note">
-          切换版式只在本机完成。单段重写仅发送该段的小标题、正文和写作设置。分享前请核对事实。
+          版式与纪念册模块仅用于本机编辑。互动年报与分享使用年报正文，分享前请核对访客预览。单段重写只发送该段的小标题、正文和写作设置。
         </p>
       </div>
 
-      <div className="report-stage">
+      {modulePanelOpen ? (
+        <AlbumModulePanel
+          album={state.album}
+          report={report}
+          events={state.events}
+          photos={state.photos}
+          onChange={updateAlbum}
+        />
+      ) : null}
+
+      <div className={`report-stage ${sourcePanelOpen ? 'report-stage--with-source' : ''}`}>
+        {sourcePanelOpen ? <SourcePanel state={state} /> : null}
         <ReportSheet
           report={report}
           photos={state.photos}
           template={state.style.template}
           coverPhotoId={state.coverPhotoId}
+          album={state.album}
+          events={state.events}
           editing={editing}
           regeneratingIndex={busySectionIndex}
           onChange={updateReport}
+          onAlbumChange={updateAlbum}
           onRegenerateSection={handleRegenerateSection}
           onOpenPicker={(sectionIndex, replaceIndex) =>
             setPicker({ sectionIndex, replaceIndex })
           }
+          onAddEvent={addEvent}
+          onUpdateEvent={updateEvent}
+          onRemoveEvent={removeEvent}
         />
       </div>
 

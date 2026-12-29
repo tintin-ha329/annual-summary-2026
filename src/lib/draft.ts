@@ -1,18 +1,40 @@
-import { DEFAULT_STYLE, GUIDED_QUESTIONS, LIMITS } from '../data/options';
+import {
+  ALBUM_MODULE_OPTIONS,
+  DEFAULT_STYLE,
+  GUIDED_QUESTIONS,
+  LIMITS,
+  MEMORY_PRESET_OPTIONS,
+} from '../data/options';
 import type {
+  AlbumModuleId,
+  AlbumModuleSetting,
+  AlbumState,
   ArticleLength,
+  DataCard,
   DraftState,
+  MemoryItem,
+  MemoryKind,
+  MoodEntry,
+  MoodScore,
   PersistedDraft,
   PhotoAsset,
   PhotoMeta,
+  PhotoWallLayout,
   Report,
   ReportSection,
   Step,
   Structure,
   TemplateId,
   Tone,
+  WishItem,
   YearEvent,
 } from '../types';
+import {
+  albumHasContent,
+  createDefaultMoods,
+  createEmptyAlbum,
+  createPresetMemories,
+} from './album';
 import { uid } from './ids';
 
 export const DRAFT_STORAGE_KEY = 'annual2026:draft:v1';
@@ -129,6 +151,126 @@ function parseReport(value: unknown): Report | null {
   };
 }
 
+export function parseDataCard(value: unknown): DataCard | null {
+  if (!isRecord(value)) return null;
+  return {
+    id: isString(value.id) && value.id ? value.id : uid('d-'),
+    label: text(value.label).slice(0, LIMITS.dataLabel),
+    value: text(value.value).slice(0, LIMITS.dataValue),
+    unit: text(value.unit).slice(0, LIMITS.dataUnit),
+  };
+}
+
+function parseWish(value: unknown): WishItem | null {
+  if (!isRecord(value)) return null;
+  return {
+    id: isString(value.id) && value.id ? value.id : uid('w-'),
+    text: text(value.text).slice(0, LIMITS.wishText),
+  };
+}
+
+function parseModules(value: unknown): AlbumModuleSetting[] {
+  const allowed = new Set(ALBUM_MODULE_OPTIONS.map((option) => option.id));
+  const seen = new Set<AlbumModuleId>();
+  const output: AlbumModuleSetting[] = [];
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (!isRecord(item) || !isString(item.id) || !allowed.has(item.id as AlbumModuleId)) continue;
+      const id = item.id as AlbumModuleId;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      output.push({ id, visible: item.visible !== false });
+    }
+  }
+  for (const option of ALBUM_MODULE_OPTIONS) {
+    if (!seen.has(option.id)) output.push({ id: option.id, visible: true });
+  }
+  return output;
+}
+
+function parseMoodEntry(
+  value: unknown,
+  map: Map<number, { score: MoodScore | null; note: string }>,
+): void {
+  if (!isRecord(value)) return;
+  const month = finiteNumber(value.month, NaN);
+  if (!Number.isInteger(month) || month < 1 || month > 12) return;
+  const rawScore = finiteNumber(value.score, NaN);
+  const score =
+    Number.isInteger(rawScore) && rawScore >= 1 && rawScore <= 5
+      ? (rawScore as MoodScore)
+      : null;
+  map.set(month, {
+    score,
+    note: text(value.note).slice(0, LIMITS.moodNote),
+  });
+}
+
+function parseAlbum(value: unknown): AlbumState {
+  if (!isRecord(value)) return createEmptyAlbum();
+
+  const dataCards = (Array.isArray(value.dataCards) ? value.dataCards : [])
+    .map(parseDataCard)
+    .filter((card): card is DataCard => card !== null)
+    .slice(0, LIMITS.maxDataCards);
+
+  const savedMemories = (Array.isArray(value.memories) ? value.memories : [])
+    .map((item): MemoryItem | null => {
+      if (!isRecord(item)) return null;
+      const kindValue = item.kind;
+      const kind = (MEMORY_PRESET_OPTIONS.some((option) => option.kind === kindValue)
+        ? kindValue
+        : 'custom') as MemoryKind;
+      return {
+        id: isString(item.id) && item.id ? item.id : uid('mem-'),
+        kind,
+        label: text(item.label).slice(0, LIMITS.customMemoryLabel),
+        text: text(item.text).slice(0, LIMITS.memoryText),
+      };
+    })
+    .filter((item): item is MemoryItem => item !== null);
+
+  const memories: MemoryItem[] = createPresetMemories().map((preset) => {
+    const saved = savedMemories.find((item) => item.kind === preset.kind);
+    return { ...preset, text: saved?.text ?? '' };
+  });
+  for (const item of savedMemories) {
+    if (item.kind !== 'custom') continue;
+    if (memories.filter((entry) => entry.kind === 'custom').length >= LIMITS.maxCustomMemories) {
+      break;
+    }
+    memories.push(item);
+  }
+
+  const moodMap = new Map<number, { score: MoodScore | null; note: string }>();
+  for (const item of Array.isArray(value.moods) ? value.moods : []) {
+    parseMoodEntry(item, moodMap);
+  }
+  const moods: MoodEntry[] = createDefaultMoods().map((entry) => {
+    const saved = moodMap.get(entry.month);
+    return saved ? { ...entry, ...saved } : entry;
+  });
+
+  const wishes = (Array.isArray(value.wishes) ? value.wishes : [])
+    .map(parseWish)
+    .filter((wish): wish is WishItem => wish !== null)
+    .slice(0, LIMITS.maxWishes);
+
+  return {
+    modules: parseModules(value.modules),
+    dataCards,
+    memories,
+    moods,
+    photoWallLayout: oneOf<PhotoWallLayout>(
+      value.photoWallLayout,
+      ['grid', 'film', 'masonry'],
+      'grid',
+    ),
+    wishes,
+    futureLetter: text(value.futureLetter).slice(0, LIMITS.futureLetter),
+  };
+}
+
 export function parseStoredDraft(raw: string | null): PersistedDraft | null {
   if (!raw) return null;
   let value: unknown;
@@ -184,6 +326,7 @@ export function parseStoredDraft(raw: string | null): PersistedDraft | null {
       template: oneOf<TemplateId>(style.template, ['journal', 'magazine', 'film'], DEFAULT_STYLE.template),
     },
     report,
+    album: parseAlbum(value.album),
     consent: value.consent === true,
   };
 }
@@ -200,6 +343,7 @@ export function serializeDraft(state: DraftState): PersistedDraft {
     coverPhotoId: state.coverPhotoId,
     style: state.style,
     report: state.report,
+    album: state.album,
     consent: state.consent,
   };
 }
@@ -215,6 +359,7 @@ export function createEmptyDraft(): DraftState {
     coverPhotoId: null,
     style: { ...DEFAULT_STYLE },
     report: null,
+    album: createEmptyAlbum(),
     consent: false,
   };
 }
@@ -264,19 +409,21 @@ export function hydrateDraft(persisted: PersistedDraft, blobs: Map<string, Blob>
     coverPhotoId,
     style: persisted.style,
     report,
+    album: persisted.album,
     consent: persisted.consent,
   };
 }
 
 export function hasContent(
-  state: Pick<DraftState, 'freeText' | 'guided' | 'events' | 'photos' | 'report'>,
+  state: Pick<DraftState, 'freeText' | 'guided' | 'events' | 'photos' | 'report' | 'album'>,
 ): boolean {
   return (
     state.freeText.trim().length > 0 ||
     Object.values(state.guided).some((answer) => answer.trim().length > 0) ||
     state.events.some((event) => event.description.trim().length > 0) ||
     state.photos.length > 0 ||
-    state.report !== null
+    state.report !== null ||
+    albumHasContent(state.album)
   );
 }
 

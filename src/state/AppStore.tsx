@@ -32,6 +32,7 @@ import { ImageProcessError, processImageFile, validateImageFile } from '../lib/i
 import { SHARE_KEY } from '../lib/sharing';
 import { uid } from '../lib/ids';
 import type {
+  AlbumState,
   DraftState,
   PhotoAsset,
   Report,
@@ -83,6 +84,7 @@ export interface AppStoreValue {
   replaceReport: (report: Report, index: number | null) => void;
   revision: { before: Report; after: Report; index: number | null } | null;
   undoReplacement: () => void;
+  updateAlbum: (updater: (album: AlbumState) => AlbumState) => void;
   setConsent: (value: boolean) => void;
 }
 
@@ -567,6 +569,10 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     setRevision(null);
   }, [revision]);
 
+  const updateAlbum = useCallback((updater: (album: AlbumState) => AlbumState) => {
+    setState((prev) => ({ ...prev, album: updater(prev.album) }));
+  }, []);
+
   const setConsent = useCallback((value: boolean) => {
     setState((prev) => (prev.consent === value ? prev : { ...prev, consent: value }));
   }, []);
@@ -648,6 +654,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       replaceReport,
       revision,
       undoReplacement,
+      updateAlbum,
       setConsent,
     }),
     [
@@ -680,6 +687,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       replaceReport,
       revision,
       undoReplacement,
+      updateAlbum,
       setConsent,
     ],
   );

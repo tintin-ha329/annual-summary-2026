@@ -442,7 +442,9 @@ async function testDesktop() {
   await guest.locator('.published img').first().waitFor();
   // One of the five original assets was removed from the layout before publication.
   assert.equal(await guest.locator('.published img').count(), 4);
-  assert.equal(await guest.locator('.published img').count(), await page.locator('.report-sheet img').count());
+  // The album photo wall still includes all originals. Only cover and body photos are public.
+  assert.equal(await page.locator('.r-photo-wall img').count(), 5);
+  assert.equal(await guest.locator('.published img').count(), await page.locator('.r-hero img, .r-section .r-photo img').count());
   await guest.screenshot({ path: path.join(artifacts, 'guest.png'), fullPage: true });
   await guest.close();
   await page.getByRole('button', { name: '撤销链接' }).click();

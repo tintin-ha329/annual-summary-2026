@@ -90,7 +90,12 @@ export function createApp(options = {}) {
   app.use('/api', express.json({ limit: '256kb' }));
 
   app.get('/api/health', (req, res) => {
-    res.json({ ok: true });
+    const commit = process.env.RENDER_GIT_COMMIT;
+    res.json({
+      ok: true,
+      ...(commit && /^[a-f0-9]{40}$/.test(commit) ? { commit } : {}),
+      aiConfigured: !config.ai.mock && Boolean(config.ai.apiKey),
+    });
   });
 
   const limiter =

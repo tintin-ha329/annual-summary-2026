@@ -2,6 +2,8 @@
 
 > 把零碎的日子，整理成属于你的故事。
 
+访问 [年终报告网站](https://annual-summary-2026.onrender.com/)。后续版本沿用同一个 Render 服务，发布分支为 `main`。[健康检查](https://annual-summary-2026.onrender.com/api/health) 返回运行版本的提交号和模型配置状态，不会调用模型。
+
 从首页「看看示例」体验互动年报。首次生成后自动播放，支持水平滑动、左右方向键和页码按钮。点击月份查看事件，点选兴趣主题，点击多图照片切换，最后拆开给 2027 的信。退出后可继续编辑，分享或导出长图。
 
 不需要账号。草稿保留在当前浏览器。整篇生成、单段重写和创建公开链接分别说明发送范围。
@@ -216,7 +218,13 @@ BASE_URL=http://127.0.0.1:3000 npm run test:real
 
 ---
 
-## 部署（Render 免费托管，长期 HTTPS）
+## 更新现有网站
+
+先合并远端更新，运行 `npm run build`、`npm run test:unit` 和 `npm run test:local`。将验证后的版本推送到 `origin/main`。在原有 Render 服务确认部署，核对健康检查中的 `commit` 与 `git rev-parse HEAD`。若使用公开仓库 URL 且未关联 GitHub 账号，需在同一服务选择 **Manual Deploy → Deploy latest commit**。详见 [Render 部署说明](https://render.com/docs/deploys)。
+
+网站地址固定。免费实例使用临时文件系统，个人年报分享链接最长有效 7 天，休眠、重启或更新时可能提前失效。建议同时保存长图。浏览器草稿不受服务重启影响。详见 [Render 免费实例说明](https://render.com/docs/free)。
+
+## 首次部署其他实例（Render 免费托管，长期 HTTPS）
 
 适用：没有云服务器，但想要一个不依赖自己电脑开机的长期 HTTPS 链接。Render 免费 Web Service 会自动提供 `https://<service>.onrender.com`；免费实例约 15 分钟无访问会休眠，下一次访问需要等待冷启动（可能几十秒），适合课程作业。
 
@@ -231,7 +239,7 @@ BASE_URL=http://127.0.0.1:3000 npm run test:real
 2. 登录 Render → **New +** → **Blueprint**（或 **Web Service**），连接该仓库。
 3. Render 会读取 `render.yaml`。在创建界面填写 `DEEPSEEK_API_KEY`；它标记为 `sync: false`，不会被写入仓库。
 4. 确认 Web Service、Runtime Docker、Free plan、Singapore 区域，然后点击 Deploy。
-5. 构建完成后访问 `https://<service-name>.onrender.com/api/health`，返回 `{"ok":true}` 即成功。
+5. 构建完成后访问 `https://<service-name>.onrender.com/api/health`，确认 `ok` 和 `aiConfigured` 均为 `true`。后者仅表示已配置非模拟模型密钥，不检查余额和密钥有效性。
 
 说明：
 

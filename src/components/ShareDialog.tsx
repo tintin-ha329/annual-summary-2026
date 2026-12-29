@@ -27,7 +27,7 @@ export function ShareDialog({ onClose, manage = false }: { onClose: () => void; 
       const { list, saved } = await publish(snapshot);
       setLinks(list);
       setCreated(true);
-      if (!saved) setError('浏览器未能保存管理信息。请在关闭前决定是否撤销，之后链接将在 7 天后失效。');
+      if (!saved) setError('浏览器未能保存管理信息。请在关闭前决定是否撤销，链接最长有效 7 天。');
     } catch (e) {
       setError(e instanceof Error && !(e instanceof TypeError) ? e.message : '连接失败，请稍后再试。');
     } finally { setBusy(false); }
@@ -51,7 +51,7 @@ export function ShareDialog({ onClose, manage = false }: { onClose: () => void; 
         onClick={create}>{busy ? '处理中…' : '确认创建链接'}</button>}
     </>}>
     <div className="share-content">
-      <p><strong>任何拿到链接的人都可以查看和转发。</strong>本站保存成稿快照 7 天，后续编辑不会同步。{manage ? '撤销无法收回已保存的副本。' : '请检查正文有没有私人信息。'}</p>
+      <p><strong>任何拿到链接的人都可以查看和转发。</strong>链接最长有效 7 天，服务休眠、重启或更新时可能提前失效。后续编辑不会同步。{manage ? '撤销无法收回已保存的副本。' : '请检查正文有没有私人信息。'}</p>
       {manage && !links.length && <p>本机没有可管理的分享链接。</p>}
       {local && <p className="inline-note inline-note--warning">当前是本机地址，链接只能在本机打开。对外分享需在公网域名上创建链接。</p>}
       {error && <p role="alert">{error}</p>}
@@ -67,7 +67,7 @@ export function ShareDialog({ onClose, manage = false }: { onClose: () => void; 
         </div>)}
       </div>}
       {!created && snapshot && <>
-        <p className="field-help">默认只发布标题、关键词、开篇、段落和结语。不会附加原始记录、朋友圈文案或照片说明。</p>
+        <p className="field-help">默认发布标题、关键词、开篇、段落和结语，包括在纪念册中隐藏的正文。不会附加原始记录、纪念册手填卡片、朋友圈文案或照片说明。请以访客预览为准。</p>
         {state.photos.length > 0 && <label><input type="checkbox" disabled={busy} checked={photos} onChange={e => setPhotos(e.target.checked)} /> 同时上传并公开预览中的照片（压缩版）</label>}
         {state.report?.futureMessage && <label><input type="checkbox" disabled={busy} checked={letter} onChange={e => setLetter(e.target.checked)} /> 公开给 2027 的寄语</label>}
         {!snapshot.title && <p role="alert">请先补充年报标题。</p>}
