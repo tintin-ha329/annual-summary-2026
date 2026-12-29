@@ -25,29 +25,14 @@ const photoSchema = z.object({
   association: z.string().max(300).default(''),
 });
 
-const reportSchema = z.object({
-  titles: z.array(z.string().max(200)).max(5).optional().default([]),
-  title: z.string().max(200).optional().default(''),
-  keywords: z.array(z.string().max(80)).max(12).optional().default([]),
-  opening: z.string().max(6000).optional().default(''),
-  sections: z
-    .array(
-      z.object({
-        heading: z.string().max(200).optional().default(''),
-        body: z.string().max(12000).optional().default(''),
-        photoIds: z.array(z.string().max(200)).max(30).optional().default([]),
-      }),
-    )
-    .max(12)
-    .optional()
-    .default([]),
-  closing: z.string().max(6000).optional().default(''),
-  futureMessage: z.string().max(6000).optional().default(''),
-  moments: z.string().max(3000).optional().default(''),
+const sectionSchema = z.strictObject({
+  mode: z.literal('section'),
+  style: styleSchema,
+  target: z.strictObject({ heading: z.string().max(80), body: z.string().max(8000) }),
 });
 
-const requestSchema = z.object({
-  mode: z.enum(['full', 'section']),
+const requestSchema = z.strictObject({
+  mode: z.literal('full'),
   input: z.object({
     freeText: z.string().max(8000).default(''),
     guided: z.array(guidedSchema).max(12).default([]),
@@ -55,8 +40,6 @@ const requestSchema = z.object({
     photos: z.array(photoSchema).max(20).default([]),
   }),
   style: styleSchema,
-  report: reportSchema.optional(),
-  sectionIndex: z.number().int().min(0).max(20).optional(),
 });
 
 function cleanText(value) {
@@ -64,24 +47,6 @@ function cleanText(value) {
     .replace(/\r\n?/g, '\n')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
     .trim();
-}
-
-function normalizeReport(report) {
-  if (!report) return undefined;
-  return {
-    titles: report.titles.map(cleanText).filter(Boolean).slice(0, 5),
-    title: cleanText(report.title),
-    keywords: report.keywords.map(cleanText).filter(Boolean).slice(0, 12),
-    opening: cleanText(report.opening),
-    sections: report.sections.map((section) => ({
-      heading: cleanText(section.heading),
-      body: cleanText(section.body),
-      photoIds: section.photoIds.map(cleanText).filter(Boolean).slice(0, 30),
-    })),
-    closing: cleanText(report.closing),
-    futureMessage: cleanText(report.futureMessage),
-    moments: cleanText(report.moments),
-  };
 }
 
 function normalizeInput(input) {
@@ -119,9 +84,9 @@ export function countFactChars(input) {
     input.freeText,
     ...input.guided.map((item) => item.answer),
     ...input.events.map((item) => item.description),
-    ...input.photos.flatMap((item) => [item.caption, item.dateText, item.location, item.association]),
+    ...input.photos.flatMap((item) => [item.caption, item.dateText, item.location]),
   ];
-  return pieces.join('').replace(/\s/g, '').length;
+  return Array.from(pieces.join('').replace(/[\s\u0000-\u001f\u007f\u200b-\u200d]/g, '')).length;
 }
 
 function invalid(code, message) {
@@ -129,6 +94,16 @@ function invalid(code, message) {
 }
 
 export function validateGenerateRequest(body) {
+  if (body?.mode === 'section') {
+    const parsed = sectionSchema.safeParse(body);
+    if (!parsed.success || !cleanText(parsed.data.target.body)) {
+      return invalid('BAD_REQUEST', '请检查要重写的段落，刷新页面后再试。');
+    }
+    const { target, style } = parsed.data;
+    return { ok: true, value: {
+      mode: 'section', style, target: { heading: cleanText(target.heading), body: cleanText(target.body) },
+    } };
+  }
   const parsed = requestSchema.safeParse(body);
   if (!parsed.success) {
     return invalid('BAD_REQUEST', '请求内容格式有误，请刷新页面后重试。');
@@ -139,8 +114,6 @@ export function validateGenerateRequest(body) {
     mode: data.mode,
     input: normalizeInput(data.input),
     style: data.style,
-    report: normalizeReport(data.report),
-    sectionIndex: data.sectionIndex,
   };
 
   const chars = countFactChars(value.input);
@@ -149,16 +122,6 @@ export function validateGenerateRequest(body) {
   }
   if (chars > config.input.maxChars) {
     return invalid('TOO_LONG', `内容有点长，请精简到 ${config.input.maxChars} 字以内再生成。`);
-  }
-
-  if (value.mode === 'section') {
-    if (
-      !value.report ||
-      typeof value.sectionIndex !== 'number' ||
-      !value.report.sections[value.sectionIndex]
-    ) {
-      return invalid('BAD_REQUEST', '要重写的段落不存在，请刷新页面后重试。');
-    }
   }
 
   return { ok: true, value, chars };

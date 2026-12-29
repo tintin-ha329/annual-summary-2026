@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Brand } from './Icons';
 import { DraftDialog } from './DraftDialog';
 import { StepExperience } from './StepExperience';
 import { StepGenerate } from './StepGenerate';
@@ -12,6 +13,7 @@ import { useAppStore } from '../state/AppStore';
 export function Wizard() {
   const { state, autosave, saveStatus, savedAt, hasDraft, goToStep } = useAppStore();
   const [draftOpen, setDraftOpen] = useState(false);
+  const [play, setPlay] = useState(false);
   const step = state.step;
 
   useEffect(() => {
@@ -32,7 +34,7 @@ export function Wizard() {
     <div className="wizard-shell">
       <header className="wizard-header">
         <a className="brand" href="#/">
-          2026，未完待续
+          <Brand />
         </a>
         <button
           type="button"
@@ -54,8 +56,8 @@ export function Wizard() {
           {step === 1 ? <StepExperience /> : null}
           {step === 2 ? <StepPhotos /> : null}
           {step === 3 ? <StepStyle /> : null}
-          {step === 4 ? <StepGenerate /> : null}
-          {step === 5 ? <StepResult /> : null}
+          {step === 4 ? <StepGenerate onFirstReport={() => setPlay(true)} /> : null}
+          {step === 5 ? <StepResult play={play} setPlay={setPlay} /> : null}
         </div>
       </main>
 

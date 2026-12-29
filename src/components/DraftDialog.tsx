@@ -35,7 +35,7 @@ export function DraftDialog({ open, onClose }: { open: boolean; onClose: () => v
     const ok = await confirm({
       title: '清空全部本地数据？',
       message:
-        '会删除保存在这个浏览器里的草稿文字、照片、已生成的总结和自动保存设置。这个操作无法撤销。',
+        '会删除保存在这个浏览器里的草稿文字、照片、已生成的总结和自动保存设置。同时删除本机的分享管理凭证，已分享的链接仍有效。如需撤销链接，请先在年报中操作。',
       confirmLabel: '清空全部本地数据',
       cancelLabel: '取消',
       danger: true,
@@ -74,7 +74,7 @@ export function DraftDialog({ open, onClose }: { open: boolean; onClose: () => v
           <span className="switch-copy">
             <strong>自动保存到本机</strong>
             <small>
-              关闭后，刷新或关闭页面会丢失尚未手动保存的新改动。照片、文字和总结都只保存在当前浏览器里，不会上传。
+              关闭后，刷新或关闭页面会丢失尚未手动保存的新改动。草稿只保存在当前浏览器中。分享链接需要另外创建。
             </small>
           </span>
           <input

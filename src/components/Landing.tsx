@@ -3,39 +3,19 @@ import { useAppStore } from '../state/AppStore';
 import { useUi } from '../state/UiProvider';
 import { formatClock } from '../lib/time';
 
-const COLLAGE = [
-  {
-    className: 'collage-card--field',
-    src: '/images/landing-field.jpg',
-    alt: '傍晚的操场',
-    caption: '傍晚的操场',
-  },
-  {
-    className: 'collage-card--street',
-    src: '/images/landing-street.jpg',
-    alt: '梧桐树下的街道',
-    caption: '梧桐树下',
-  },
-  {
-    className: 'collage-card--desk',
-    src: '/images/landing-desk.jpg',
-    alt: '一盏台灯和摊开的笔记本',
-    caption: '一盏台灯',
-  },
-  {
-    className: 'collage-card--window',
-    src: '/images/landing-window.jpg',
-    alt: '火车窗外的冬天',
-    caption: '车窗外的冬天',
-  },
-];
+import { Brand, Icon } from './Icons';
+import { demo, demoEvents } from '../data/demo';
+import { Story } from './Story';
+import { Modal } from './Modal';
+import { ShareDialog } from './ShareDialog';
+import { receipts } from '../lib/sharing';
 
 const STEP_NAMES: Record<number, string> = {
   1: '写下经历',
   2: '整理照片',
   3: '选择风格',
   4: '生成总结',
-  5: '编辑导出',
+  5: '年报分享',
 };
 
 export function Landing() {
@@ -43,6 +23,9 @@ export function Landing() {
   const { openPrivacy, confirm, toast } = useUi();
   const [restarting, setRestarting] = useState(false);
 
+  const [showDemo, setShowDemo] = useState(false);
+  const [how, setHow] = useState(false);
+  const [manage, setManage] = useState(false);
   const start = () => {
     window.location.hash = '#/create';
   };
@@ -50,7 +33,7 @@ export function Landing() {
   const restart = async () => {
     const ok = await confirm({
       title: '重新开始？',
-      message: '会清空当前保存在本机的草稿、照片，以及已经生成的年度总结。这个操作无法撤销。',
+      message: '会清空当前保存在本机的草稿、照片，以及已经生成的年度总结。清空也会删除链接管理信息。如需撤销分享，请先在年报中撤销链接。',
       confirmLabel: '清空并重新开始',
       cancelLabel: '再想想',
       danger: true,
@@ -69,98 +52,59 @@ export function Landing() {
   return (
     <div className="landing">
       <header className="landing-nav">
-        <span className="brand">2026，未完待续</span>
-        <button type="button" className="nav-link" onClick={openPrivacy}>
-          隐私说明
-        </button>
+        <Brand />
+        <nav>
+          <button onClick={() => setHow(true)}><Icon name="help" size={18}/> 使用指南</button>
+          <button onClick={openPrivacy}><Icon name="shield" size={18}/> 隐私说明</button>
+        </nav>
       </header>
-
-      <main>
-        <section className="hero">
-          <div className="hero-copy">
-            <p className="hero-kicker">
-              <span className="hero-kicker-line" aria-hidden="true" />
-              一本关于 2026 的小小纪念册
-            </p>
-            <h1 className="hero-title">
-              <span className="hero-title-year">2026，</span>
-              <span className="hero-title-hand">未完待续</span>
-            </h1>
-            <p className="hero-subtitle">把零碎的日子，整理成属于你的故事。</p>
-
-            <div className="hero-actions">
-              <button
-                type="button"
-                className="btn btn-primary btn-large"
-                onClick={start}
-                disabled={restarting}
-              >
-                {hasDraft ? '继续写 2026' : '开始整理我的 2026'}
-              </button>
-              {hasDraft ? (
-                <button type="button" className="btn-text" onClick={restart} disabled={restarting}>
-                  重新开始
-                </button>
-              ) : null}
-            </div>
-
-            {hasDraft ? (
-              <p className="hero-resume">
-                上次停在第 {state.step} 步 · {STEP_NAMES[state.step] ?? ''} ·{' '}
-                {autosave ? '草稿保存在本机' : '自动保存已关闭'}
-                {autosave && savedAt ? ` · ${formatClock(savedAt)}` : ''}
-              </p>
-            ) : null}
-
-            <p className="hero-note">无需注册 · 照片只在你的设备上处理 · 可导出长图与分享卡片</p>
+      <main className="hero">
+        <div className="hero-copy">
+          <p className="hero-kicker">MY YEAR IN REVIEW</p>
+          <h1 className="hero-title" aria-label="2026，未完待续">
+            <span className="hero-year">2026
+              <svg aria-hidden="true" viewBox="0 0 80 80">
+                <path d="M13 37 16 9Q18 2 24 8L19 37Q15 44 13 37M33 46 53 17Q63 13 60 24L38 49Q30 54 33 46M47 60 71 52Q79 53 75 61L48 66Q41 65 47 60" />
+              </svg>
+            </span>
+            <span className="hero-hand">未完待续
+              <svg aria-hidden="true" viewBox="0 0 370 32" preserveAspectRatio="none">
+                <path d="M2 23Q87 -2 270 6Q358 12 368 23Q288 10 164 14Q76 17 8 28Z"/>
+                <path d="M215 18Q306 11 340 26L331 27Q315 22 215 18" />
+              </svg>
+            </span>
+          </h1>
+          <p className="hero-subtitle">把零碎的日子，翻成你的互动年报。</p>
+          <div className="hero-actions">
+            <button className="hero-start" onClick={start} disabled={restarting}>
+              {hasDraft ? '继续写 2026' : '开始整理我的 2026'}<Icon name="arrow" />
+            </button>
+            <button className="hero-demo" onClick={() => setShowDemo(true)}>
+              <span><Icon name="play" size={15}/></span> 看看示例
+            </button>
           </div>
-
-          <div className="hero-collage" aria-label="年度回忆拼贴">
-            {COLLAGE.map((item) => (
-              <figure key={item.src} className={`collage-card ${item.className}`}>
-                <div className="collage-photo">
-                  <img src={item.src} alt={item.alt} draggable={false} />
-                </div>
-                <figcaption>{item.caption}</figcaption>
-              </figure>
-            ))}
-            <div className="collage-note" aria-hidden="true">
-              <span className="collage-note-year">2026</span>
-              <p>
-                把日子收好，
-                <br />
-                慢慢翻。
-              </p>
-            </div>
-          </div>
-        </section>
-
-        <section className="landing-how" aria-label="使用方式">
-          <div className="how-item">
-            <span className="how-num">01</span>
-            <h2>零散地写</h2>
-            <p>几句话、几个关键词、几个月份，都算数。</p>
-          </div>
-          <div className="how-item">
-            <span className="how-num">02</span>
-            <h2>放几张照片</h2>
-            <p>在本机压缩、排序、写上说明，照片不会上传。</p>
-          </div>
-          <div className="how-item">
-            <span className="how-num">03</span>
-            <h2>生成，再慢慢改</h2>
-            <p>选一种语气，生成后可以逐段修改，带走一张长图或一张分享卡片。</p>
-          </div>
-        </section>
+          {hasDraft ? <div className="hero-resume">
+            <span>第 {state.step} 步 · {STEP_NAMES[state.step]} · {autosave ? '本机草稿' : '自动保存已关闭'}
+              {autosave && savedAt ? ' ' + formatClock(savedAt) : ''}</span>
+            <button className="text-link" onClick={restart} disabled={restarting}>重新开始</button>
+          </div> : <p className="hero-resume"><Icon name="lock" size={15}/> 无需注册　·　草稿保存在本机</p>}
+          {receipts().length > 0 && <button className="text-link manage-link" onClick={() => setManage(true)}>管理分享链接</button>}
+        </div>
       </main>
-
-      <footer className="landing-footer">
-        <span>2026，未完待续</span>
-        <button type="button" className="nav-link" onClick={openPrivacy}>
-          隐私与数据说明
-        </button>
-        <span className="landing-footer-note">不收集账号信息 · 照片不上传 · 导出的文件只属于你</span>
-      </footer>
+      {manage && <ShareDialog manage onClose={() => setManage(false)} />}
+      {showDemo && <Story sample data={demo} events={demoEvents} onExit={() => setShowDemo(false)}
+        topics={{ total: 42, source: '虚构的示例记录', topics: [
+          { label: '运动', count: 19 }, { label: '摄影', count: 15 }, { label: '旅行', count: 11 }, { label: '阅读', count: 8 },
+        ] }} />}
+      <Modal open={how} onClose={() => setHow(false)} title="制作你的互动年报" footer={
+        <button className="btn btn-primary" onClick={() => { setHow(false); start(); }}>{hasDraft ? '继续制作' : '开始记录'}</button>
+      }>
+        <ol className="how-list">
+          <li><b>01　记录片段</b>写下至少 20 字，也可以先整理照片，或从自己的记录文件中提取兴趣。</li>
+          <li><b>02　选好语气</b>添加照片说明，选定写作风格，确认后由 AI 整理初稿。</li>
+          <li><b>03　翻阅与分享</b>左右滑动或用方向键翻页。退出播放后核对、编辑，再创建 7 天有效的只读链接。</li>
+        </ol>
+      </Modal>
     </div>
   );
 }

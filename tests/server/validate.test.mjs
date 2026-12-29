@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { countFactChars, validateGenerateRequest } from '../../server/validate.mjs';
 
+import { buildSectionMessages } from '../../server/prompts.mjs';
+
 const style = { tone: 'warm', structure: 'chronological', length: 'medium' };
 
 test('countFactChars counts user facts without counting question labels', () => {
@@ -62,57 +64,23 @@ test('rejects photo ids outside the pN namespace', () => {
   assert.equal(result.code, 'BAD_REQUEST');
 });
 
-test('section mode accepts a report with long local photo ids', () => {
-  const result = validateGenerateRequest({
-    mode: 'section',
-    input: {
-      freeText: '今年记录了一些值得写下来的事情，这样已经超过二十个字了。',
-      guided: [],
-      events: [],
-      photos: [{ id: 'p1', caption: '', dateText: '', location: '', association: '' }],
-    },
-    style,
-    report: {
-      titles: ['标题一', '标题二', '标题三'],
-      title: '标题一',
-      keywords: ['日常'],
-      opening: '开篇',
-      sections: [
-        {
-          id: 'local-section-id',
-          heading: '小标题',
-          body: '正文',
-          photoIds: ['p-12345678-1234-1234-1234-123456789012'],
-        },
-      ],
-      closing: '结语',
-      futureMessage: '寄语',
-      moments: '朋友圈',
-    },
-    sectionIndex: 0,
-  });
-  assert.equal(result.ok, true);
-  assert.equal(result.value.mode, 'section');
-  assert.equal(result.value.report.sections.length, 1);
+test('only the target heading, body and style can reach the rewrite model', () => {
+  const target = { heading: '小标题', body: '手改正文' };
+  const request = { mode: 'section', target, style };
+  const result = validateGenerateRequest(request);
+  assert.deepEqual(result.value, request);
+  const privateFields = { input: { freeText: '不要发送' }, report: { opening: '不要发送' } };
+  assert.equal(validateGenerateRequest({ ...request, ...privateFields }).ok, false);
+  assert.equal(validateGenerateRequest({ ...request, target: { ...target, photoIds: [] } }).ok, false);
+  assert.equal(validateGenerateRequest({ ...request, target: { ...target, body: '  ' } }).ok, false);
+  const prompt = JSON.stringify(buildSectionMessages({ ...request, ...privateFields }));
+  assert.match(prompt, /手改正文/);
+  assert.doesNotMatch(prompt, /不要发送/);
 });
 
-test('section mode requires an existing target section', () => {
-  const result = validateGenerateRequest({
-    mode: 'section',
-    input: {
-      freeText: '今年记录了一些值得写下来的事情，这样已经超过二十个字了。',
-      guided: [],
-      events: [],
-      photos: [],
-    },
-    style,
-    report: {
-      sections: [{ heading: '小标题', body: '正文', photoIds: [] }],
-    },
-    sectionIndex: 3,
-  });
-  assert.equal(result.ok, false);
-  assert.equal(result.code, 'BAD_REQUEST');
+test('automatic photo references do not inflate the material count', () => {
+  const photo = { caption: '海边', location: '', dateText: '', association: '关联事件：' + '重复'.repeat(20) };
+  assert.equal(countFactChars({ freeText: '  🌳 ', guided: [], events: [], photos: [photo] }), 3);
 });
 
 test('rejects overly long input', () => {

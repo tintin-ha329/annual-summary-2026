@@ -69,6 +69,7 @@ try {
   await page.getByRole('button', { name: '生成我的 2026' }).click();
   await page.locator('#step-result-title').waitFor({ state: 'visible', timeout: 180000 });
   await page.waitForTimeout(800);
+  await page.getByRole('button', { name: '返回编辑' }).click();
   summary.generationMs = Date.now() - started;
 
   const title = (await page.locator('.r-title').innerText()).trim();
@@ -95,6 +96,8 @@ try {
   const bodyField = firstSection.locator('.r-section-body');
   const bodyBefore = (await bodyField.inputValue()).trim();
   await firstSection.locator('.r-regen-button').click();
+  await page.getByRole('button', { name: '发送并重写' }).click();
+  await page.getByRole('button', { name: '替换这一段' }).click({ timeout: 135000 });
   await page.waitForFunction(
     (before) => {
       const section = document.querySelector('.r-section');

@@ -29,6 +29,7 @@ import {
   putPhotoBlob,
 } from '../lib/idb';
 import { ImageProcessError, processImageFile, validateImageFile } from '../lib/image';
+import { SHARE_KEY } from '../lib/sharing';
 import { uid } from '../lib/ids';
 import type {
   DraftState,
@@ -79,7 +80,9 @@ export interface AppStoreValue {
   previousStep: () => void;
   applyReport: (report: Report, options?: { goToStep5?: boolean }) => void;
   updateReport: (updater: (report: Report) => Report) => void;
-  updateSectionText: (index: number, patch: { heading?: string; body?: string }) => void;
+  replaceReport: (report: Report, index: number | null) => void;
+  revision: { before: Report; after: Report; index: number | null } | null;
+  undoReplacement: () => void;
   setConsent: (value: boolean) => void;
 }
 
@@ -87,6 +90,7 @@ const AppStoreContext = createContext<AppStoreValue | null>(null);
 
 export function AppStoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<DraftState>(createEmptyDraft);
+  const [revision, setRevision] = useState<AppStoreValue['revision']>(null);
   const [ready, setReady] = useState(false);
   const [autosave, setAutosaveState] = useState(true);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
@@ -539,29 +543,29 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     setState((prev) => (prev.report ? { ...prev, report: updater(prev.report) } : prev));
   }, []);
 
-  const updateSectionText = useCallback(
-    (index: number, patch: { heading?: string; body?: string }) => {
-      setState((prev) => {
-        if (!prev.report) return prev;
-        return {
-          ...prev,
-          report: {
-            ...prev.report,
-            sections: prev.report.sections.map((section, sectionIndex) =>
-              sectionIndex === index
-                ? {
-                    ...section,
-                    ...(patch.heading !== undefined ? { heading: patch.heading } : {}),
-                    ...(patch.body !== undefined ? { body: patch.body } : {}),
-                  }
-                : section,
-            ),
-          },
-        };
-      });
-    },
-    [],
-  );
+  const replaceReport = useCallback((report: Report, index: number | null) => {
+    const before = stateRef.current.report;
+    if (!before) return;
+    setRevision({ before, after: report, index });
+    applyReport(report);
+  }, [applyReport]);
+
+  const undoReplacement = useCallback(() => {
+    if (!revision) return;
+    const { before, index } = revision;
+    setState(prev => {
+      if (!prev.report) return prev;
+      if (index !== null) {
+        const { heading, body } = before.sections[index];
+        const sections = prev.report.sections.map((s, i) => i === index ? { ...s, heading, body } : s);
+        return { ...prev, report: { ...prev.report, sections } };
+      }
+      const available = new Set(prev.photos.filter(p => p.id !== prev.coverPhotoId).map(p => p.id));
+      return { ...prev, report: { ...before, sections: before.sections.map(s =>
+        ({ ...s, photoIds: s.photoIds.filter(id => available.has(id)) })) } };
+    });
+    setRevision(null);
+  }, [revision]);
 
   const setConsent = useCallback((value: boolean) => {
     setState((prev) => (prev.consent === value ? prev : { ...prev, consent: value }));
@@ -597,6 +601,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     await saveChain.current.catch(() => undefined);
     removeLocalStorage(DRAFT_STORAGE_KEY);
     removeLocalStorage(AUTOSAVE_STORAGE_KEY);
+    removeLocalStorage(SHARE_KEY);
     persistedIds.current.clear();
     try {
       await clearPhotoBlobs();
@@ -604,6 +609,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       // Ignore storage restrictions.
     }
     setAutosaveState(true);
+    setRevision(null);
     setState(createEmptyDraft());
     setSaveStatus('idle');
     setSavedAt(null);
@@ -639,7 +645,9 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       previousStep,
       applyReport,
       updateReport,
-      updateSectionText,
+      replaceReport,
+      revision,
+      undoReplacement,
       setConsent,
     }),
     [
@@ -669,7 +677,9 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       previousStep,
       applyReport,
       updateReport,
-      updateSectionText,
+      replaceReport,
+      revision,
+      undoReplacement,
       setConsent,
     ],
   );

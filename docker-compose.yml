@@ -8,6 +8,8 @@ services:
       PORT: "3000"
       TRUST_PROXY: "1"
     restart: unless-stopped
+    volumes:
+      - annual_data:/app/.annual-data
     expose:
       - "3000"
 
@@ -28,5 +30,6 @@ services:
       - caddy_config:/config
 
 volumes:
+  annual_data:
   caddy_data:
   caddy_config:

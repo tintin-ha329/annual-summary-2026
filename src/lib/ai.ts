@@ -99,10 +99,9 @@ export function countFactChars(input: AIInput): number {
       item.caption,
       item.dateText,
       item.location,
-      item.association,
     ]),
   ];
-  return pieces.join('').replace(/\s/g, '').length;
+  return Array.from(pieces.join('').replace(/[\s\u0000-\u001f\u007f\u200b-\u200d]/g, '')).length;
 }
 
 export function fingerprintOf(state: Pick<DraftState, 'freeText' | 'guided' | 'events' | 'photos' | 'style'>): string {
@@ -260,13 +259,13 @@ export async function regenerateSectionText(
   if (!state.report) {
     throw new AIRequestError('还没有可以编辑的年度总结。', 'NO_REPORT');
   }
-  const { input } = buildAIInput(state);
+  const target = state.report.sections[sectionIndex];
+  if (!target?.body.trim()) throw new AIRequestError('先写一点正文，再换一版。', 'NO_SECTION');
+  // Never serialize Report here: inputFingerprint itself contains the original materials.
   const raw = await postGenerate<AISectionRaw>({
     mode: 'section',
-    input,
     style: styleCore(state.style),
-    report: state.report,
-    sectionIndex,
+    target: { heading: target.heading, body: target.body },
   });
   if (!raw || typeof raw.heading !== 'string' || typeof raw.body !== 'string') {
     throw new AIRequestError('AI 返回的内容格式不完整，请再试一次。', 'BAD_RESPONSE');

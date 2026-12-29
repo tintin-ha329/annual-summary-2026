@@ -128,8 +128,6 @@ export interface GenerateFullRequest {
 
 export interface GenerateSectionRequest {
   mode: 'section';
-  input: AIInput;
   style: StyleCore;
-  report: Report;
-  sectionIndex: number;
+  target: AISectionRaw;
 }

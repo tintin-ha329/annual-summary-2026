@@ -1,18 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Landing } from './components/Landing';
 import { Wizard } from './components/Wizard';
-import { useAppStore } from './state/AppStore';
-
-function readRoute(): 'landing' | 'create' {
-  return window.location.hash.startsWith('#/create') ? 'create' : 'landing';
-}
+import { SharedPage } from './components/SharedPage';
+import { AppStoreProvider, useAppStore } from './state/AppStore';
 
 export function App() {
-  const { ready } = useAppStore();
-  const [route, setRoute] = useState<'landing' | 'create'>(() => readRoute());
+  const [route, setRoute] = useState(() => window.location.hash);
 
   useEffect(() => {
-    const onHashChange = () => setRoute(readRoute());
+    const onHashChange = () => setRoute(window.location.hash);
     window.addEventListener('hashchange', onHashChange);
     if (!window.location.hash) window.history.replaceState(null, '', '#/');
     return () => window.removeEventListener('hashchange', onHashChange);
@@ -22,6 +18,12 @@ export function App() {
     window.scrollTo(0, 0);
   }, [route]);
 
+  if (route.startsWith('#/s/')) return <SharedPage key={route} id={route.slice(4)} />;
+  return <AppStoreProvider><PrivateApp create={route.startsWith('#/create')} /></AppStoreProvider>;
+}
+
+function PrivateApp({ create }: { create: boolean }) {
+  const { ready } = useAppStore();
   if (!ready) {
     return (
       <div className="boot-screen" role="status">
@@ -30,5 +32,5 @@ export function App() {
     );
   }
 
-  return route === 'create' ? <Wizard /> : <Landing />;
+  return create ? <Wizard /> : <Landing />;
 }

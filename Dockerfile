@@ -20,6 +20,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server ./server
 
+RUN mkdir -p /app/.annual-data && chown node:node /app/.annual-data
 USER node
 EXPOSE 3000
 

@@ -78,12 +78,11 @@ export async function mockFull({ input, style, delayMs }) {
   };
 }
 
-export async function mockSection({ report, sectionIndex, delayMs }) {
+export async function mockSection({ target, delayMs }) {
   await delay(delayMs);
-  const target = report.sections[sectionIndex];
   const body = target.body;
   return {
-    heading: target.heading,
+    heading: target.heading || '那些片段',
     body: `换一个入口来看，${body.replace(/^你/, '')}\n\n这一版把同一段经历放回了它本来该在的位置。`,
   };
 }

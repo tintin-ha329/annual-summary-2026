@@ -3,6 +3,7 @@ import { AppError } from './errors.mjs';
 import { buildFullMessages, buildSectionMessages, maxTokensFor } from './prompts.mjs';
 import { sanitizeFull, sanitizeSection } from './sanitize.mjs';
 import { mockFull, mockSection } from './mock.mjs';
+import { extractionMessages, verifiedQuotes, writingMessages } from './facts.mjs';
 
 function logEvent(event) {
   // Never log prompts, content, photo descriptions, or IP addresses.
@@ -165,7 +166,15 @@ async function callModel({ messages, maxTokens, temperature, kind }) {
   return parseModelJson(content);
 }
 
-export async function generateFull({ input, style }) {
+// The comparison runner opts into this branch. Normal generation remains a single call.
+export async function extractFacts(input) {
+  const raw = await callModel({
+    messages: extractionMessages(input), maxTokens: 2400, temperature: 0, kind: 'extract',
+  });
+  return verifiedQuotes(input, raw);
+}
+
+export async function generateFull({ input, style, facts }) {
   let raw;
   if (config.ai.mock) {
     const startedAt = Date.now();
@@ -179,7 +188,7 @@ export async function generateFull({ input, style }) {
     });
   } else {
     raw = await callModel({
-      messages: buildFullMessages({ input, style }),
+      messages: facts ? writingMessages(input, style, facts) : buildFullMessages({ input, style }),
       maxTokens: maxTokensFor(style.length),
       temperature: 1.0,
       kind: 'full',
@@ -191,11 +200,11 @@ export async function generateFull({ input, style }) {
   );
 }
 
-export async function generateSection({ input, style, report, sectionIndex }) {
+export async function generateSection({ target, style }) {
   let raw;
   if (config.ai.mock) {
     const startedAt = Date.now();
-    raw = await mockSection({ report, sectionIndex, delayMs: config.mockDelayMs });
+    raw = await mockSection({ target, delayMs: config.mockDelayMs });
     logEvent({
       event: 'ai_call',
       kind: 'section',
@@ -205,7 +214,7 @@ export async function generateSection({ input, style, report, sectionIndex }) {
     });
   } else {
     raw = await callModel({
-      messages: buildSectionMessages({ input, style, report, sectionIndex }),
+      messages: buildSectionMessages({ target, style }),
       maxTokens: 1600,
       temperature: 0.95,
       kind: 'section',

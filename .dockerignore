@@ -1,4 +1,7 @@
 node_modules
+.annual-data
+output/audio
+eval
 dist
 .env
 .env.*

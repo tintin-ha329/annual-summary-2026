@@ -7,6 +7,8 @@ import {
   MONTHS,
 } from '../data/options';
 import { useAppStore } from '../state/AppStore';
+import { buildAIInput, countFactChars } from '../lib/ai';
+import { InterestImport } from './InterestImport';
 
 type Mode = 'free' | 'guided';
 
@@ -32,6 +34,7 @@ export function StepExperience() {
     (state.guided[question.id] ?? '').trim(),
   ).length;
   const validEvents = state.events.filter((event) => event.description.trim()).length;
+  const chars = countFactChars(buildAIInput(state).input);
 
   return (
     <section className="step step--experience" aria-labelledby="step-experience-title">
@@ -41,8 +44,17 @@ export function StepExperience() {
           把 2026 的片段，先写下来
         </h1>
         <p className="step-lead">
-          想到什么写什么，不用按时间，也不用写成文章。你可以自由记录，也可以回答几个问题；素材少一点也没关系。
+          想到什么就写什么。自由记录、问答、事件和照片说明、时间、地点都算素材，空白和关联标签不计入。
         </p>
+        <div className="material-count">
+          <span role="status">
+            <strong>有效素材 {chars} 字</strong>
+            {chars < LIMITS.minChars ? `生成至少要 20 字，还差 ${LIMITS.minChars - chars} 字` :
+              chars > LIMITS.maxChars ? `请精简 ${chars - LIMITS.maxChars} 字` : '已达到生成要求'}
+          </span>
+          <button className="text-link" onClick={nextStep}>先整理照片 →</button>
+          <p>示例　六月，我第一次独自坐火车去南京，在梧桐树下走了一下午。</p>
+        </div>
       </header>
 
       <div className="mode-switch" role="tablist" aria-label="记录方式">
@@ -74,7 +86,7 @@ export function StepExperience() {
         </button>
       </div>
 
-      <p className="mode-hint">两种方式的内容都会保留，可以随时切换补充。</p>
+      <p className="mode-hint">切换时会保留两种记录。{mode === 'free' && <InterestImport />}</p>
 
       {mode === 'free' ? (
         <div

@@ -306,7 +306,7 @@ export function StepPhotos() {
           把照片，放回 2026 里
         </h1>
         <p className="step-lead">
-          选一些照片，写下当时的说明，再把它们放回对应的月份或事件。照片只会在你的浏览器里压缩、排序和排版，不会上传。
+          选一些照片，写下当时的说明，再把它们放回对应的月份或事件。照片在浏览器里压缩、排序和排版。
         </p>
       </header>
 
@@ -359,7 +359,7 @@ export function StepPhotos() {
           >
             {processing ? '处理中…' : isFull ? '已放满' : '选择照片'}
           </button>
-          <p className="upload-privacy">照片只在本机处理和保存，不会上传到服务器，也不会发送给 AI。</p>
+          <p className="upload-privacy">照片不会发给 AI。只有创建链接时勾选公开照片，才会上传压缩版。</p>
         </div>
       </div>
 

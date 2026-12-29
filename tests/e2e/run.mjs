@@ -126,6 +126,27 @@ async function testDesktop() {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
   const page = await context.newPage();
   watch(page, 'desktop');
+  await page.goto(baseUrl);
+  await page.locator('.hero-demo').click();
+  await page.waitForFunction(() => document.querySelector('audio')?.currentTime > 0.1);
+  const track = await page.locator('audio').elementHandle();
+  await page.locator('.next-page').click();
+  await page.getByRole('button', { name: '3 月，1 条事件', exact: true }).click();
+  assert.match(await page.locator('.month-stories').innerText(), /散步/);
+  assert.ok(await track.evaluate(a => a.isConnected && a.loop && !a.paused));
+  await page.getByRole('button', { name: '暂停背景音乐' }).click();
+  assert.ok(await track.evaluate(a => a.paused));
+  await page.getByRole('button', { name: '播放背景音乐' }).click();
+  await page.getByRole('button', { name: '第 3 页' }).click();
+  await page.locator('.topic-picks button').nth(1).click();
+  assert.match(await page.locator('.topic-ring').innerText(), /摄影/);
+  await page.getByRole('button', { name: '第 7 页' }).click();
+  await page.locator('.letter-open').click();
+  await page.locator('.letter-paper').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('dialog').waitFor({ state: 'detached' });
+  assert.ok(await track.evaluate(a => a.paused));
+  results.push({ test: 'story timeline, letter, autoplay, pause, resume, exit', status: 'passed' });
   await startWizard(page);
   await page.screenshot({ path: path.join(artifacts, 'flow-desktop-step1.png'), fullPage: true });
 
@@ -223,6 +244,10 @@ async function testDesktop() {
   await page.locator('#ai-consent').check();
   await page.getByRole('button', { name: '生成我的 2026' }).click();
   await page.locator('#step-result-title').waitFor({ state: 'visible', timeout: 30000 });
+  await page.locator('dialog.story[open]').waitFor();
+  await page.keyboard.press('ArrowRight');
+  await page.locator('.story-months').waitFor();
+  await page.getByRole('button', { name: '返回编辑' }).click();
   await page.waitForTimeout(600);
   await page.screenshot({ path: path.join(artifacts, 'flow-desktop-step5.png'), fullPage: true });
 
@@ -241,7 +266,9 @@ async function testDesktop() {
   console.log('photo placement (cover + sections):', allPhotoIds.length, 'unique:', new Set(allPhotoIds).size, 'keywords:', keywordCount);
 
   // Edit title and regenerate one section.
-  await page.getByRole('button', { name: '编辑文字' }).click();
+  await page.getByRole('button', { name: '核对素材' }).click();
+  assert.match(await page.locator('.fact-review article').first().innerText(), /台灯下的期末周/);
+  await page.locator('.modal-foot').getByRole('button', { name: '编辑文字' }).click();
   await page.locator('#report-title-input').waitFor();
   const customTitle = '2026，我把自己慢慢捡起来';
   await page.locator('#report-title-input').fill(customTitle);
@@ -253,7 +280,16 @@ async function testDesktop() {
   const firstSection = page.locator('.r-section').first();
   const bodyField = firstSection.locator('.r-section-body');
   const bodyBefore = (await bodyField.inputValue()).trim();
+  await page.locator('.r-opening').fill('独立编辑的私密开篇');
   await firstSection.locator('.r-regen-button').click();
+  const request = page.waitForRequest('**/api/generate');
+  await page.getByRole('button', { name: '发送并重写' }).click();
+  const sent = (await request).postDataJSON();
+  assert.deepEqual(Object.keys(sent).sort(), ['mode', 'style', 'target']);
+  assert.deepEqual(sent.target, { heading: await firstSection.locator('.r-edit-heading').inputValue(), body: bodyBefore });
+  await page.locator('.revision-grid').waitFor();
+  assert.equal(await bodyField.inputValue(), bodyBefore);
+  await page.getByRole('button', { name: '替换这一段' }).click();
   await page.waitForFunction(
     (before) => {
       const section = document.querySelector('.r-section');
@@ -269,6 +305,11 @@ async function testDesktop() {
   const bodyAfter = (await bodyField.inputValue()).trim();
   assert.notEqual(bodyBefore, bodyAfter, '单段重新生成没有改变段落内容');
   assert.ok(bodyAfter.includes('换一个入口来看'), '单段重新生成没有使用新的正文');
+
+  await page.getByRole('button', { name: '撤销替换' }).click();
+  assert.equal(await bodyField.inputValue(), bodyBefore);
+  assert.equal(await page.locator('.r-opening').inputValue(), '独立编辑的私密开篇');
+  results.push({ test: 'minimal rewrite, preview and undo', status: 'passed' });
 
   // Remove a photo, then replace another with the freed photo. Pick a section
   // that has at least two photos, since the cover photo is not in the body.
@@ -364,28 +405,66 @@ async function testDesktop() {
   results.push({ test: 'desktop reload restores draft', status: 'passed' });
   console.log('reload restored draft with template and photos');
 
-  // Regenerate the whole report from the reloaded state; it should overwrite edits.
-  await page.getByRole('button', { name: '重新生成整篇' }).click();
-  const regenDialog = page.locator('.modal');
-  await regenDialog.waitFor({ state: 'visible' });
-  assert.ok((await regenDialog.locator('.modal-title').innerText()).includes('重新生成整篇'));
-  await regenDialog.locator('.modal-foot').getByRole('button', { name: '重新生成', exact: true }).click();
-  await page
-    .locator('.generating-overlay')
-    .waitFor({ state: 'visible', timeout: 5000 })
-    .catch(() => undefined);
-  await page.waitForFunction(
-    (expected) => (document.querySelector('.r-title')?.textContent || '').trim() === expected,
-    generatedTitle,
-    { timeout: 30000 },
-  );
-  await page
-    .waitForFunction(() => !document.querySelector('.generating-overlay'), null, {
-      timeout: 30000,
-    })
-    .catch(() => undefined);
-  results.push({ test: 'desktop regenerate whole report', status: 'passed' });
-  console.log('regenerate whole report ok, title reset to:', generatedTitle);
+  // Share the public projection only and check a second viewer without a draft.
+  await page.getByRole('button', { name: '分享链接', exact: true }).click();
+  const publishing = page.waitForRequest('**/api/shares');
+  await page.getByRole('button', { name: '确认创建链接' }).click();
+  const published = (await publishing).postDataJSON();
+  assert.equal(published.cover, null);
+  assert.equal(published.futureMessage, '');
+  assert.ok(published.sections.every(section => !section.images.length));
+  assert.ok(!JSON.stringify(published).includes('inputFingerprint'));
+  assert.ok(!JSON.stringify(published).includes('台灯下的期末周'));
+  const url = await page.getByLabel('只读链接', { exact: true }).inputValue();
+  const guest = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  // Exercise the manual fallback without changing browser or system settings.
+  await guest.addInitScript(() => {
+    const original = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      HTMLMediaElement.prototype.play = original;
+      return Promise.reject(new DOMException('autoplay blocked', 'NotAllowedError'));
+    };
+  });
+  await guest.goto(url);
+  await guest.getByText('开启音乐').click();
+  await guest.waitForFunction(() => document.querySelector('audio')?.currentTime > 0.05);
+  assert.equal(await guest.locator('.published h1').innerText(), customTitle);
+  await assertNoHorizontalOverflow(guest, '访客页面');
+  assert.equal(await guest.locator('.wizard-shell').count(), 0);
+  await page.getByRole('button', { name: '撤销链接' }).click();
+  await page.locator('.share-list').waitFor({ state: 'hidden' });
+  await guest.reload();
+  await guest.getByText(/已撤销/).waitFor();
+  assert.equal(await guest.locator('audio').count(), 0);
+  await page.getByLabel(/同时上传并公开/).check();
+  await page.getByRole('button', { name: '确认创建链接' }).click();
+  await guest.goto(await page.getByLabel('只读链接', { exact: true }).inputValue());
+  await guest.locator('.published img').first().waitFor();
+  // One of the five original assets was removed from the layout before publication.
+  assert.equal(await guest.locator('.published img').count(), 4);
+  assert.equal(await guest.locator('.published img').count(), await page.locator('.report-sheet img').count());
+  await guest.screenshot({ path: path.join(artifacts, 'guest.png'), fullPage: true });
+  await guest.close();
+  await page.getByRole('button', { name: '撤销链接' }).click();
+  await page.locator('.share-list').waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: '取消' }).click();
+  results.push({ test: 'public snapshot, optional photos and revocation', status: 'passed' });
+
+  // Keep the manual title by default. Opt into changing it from step four.
+  for (const fromStepFour of [false, true]) {
+    if (fromStepFour) await page.locator('.stepper-button').nth(3).click();
+    await page.getByRole('button', { name: '重新生成整篇' }).first().click();
+    await page.locator('.modal-foot').getByRole('button', { name: '重新生成', exact: true }).click();
+    await page.locator('.revision-grid').waitFor();
+    assert.ok(await page.locator('.keep-title input').isChecked());
+    if (fromStepFour) await page.locator('.keep-title input').uncheck();
+    await page.getByRole('button', { name: '替换整篇' }).click();
+    assert.equal(await page.locator('.r-title').innerText(), fromStepFour ? generatedTitle : customTitle);
+    await page.getByRole('button', { name: '撤销替换' }).click();
+    assert.equal(await page.locator('.r-title').innerText(), customTitle);
+    assert.equal(await page.locator('.r-opening').innerText(), '独立编辑的私密开篇');
+  }
+  results.push({ test: 'whole report preview and undo in both steps', status: 'passed' });
 
   // Draft/privacy dialog, autosave toggle, privacy modal.
   await page.getByRole('button', { name: '打开草稿与隐私设置' }).click();
@@ -478,6 +557,10 @@ async function testMobile() {
   await page.locator('#ai-consent').check();
   await page.getByRole('button', { name: '生成我的 2026' }).click();
   await page.locator('#step-result-title').waitFor({ state: 'visible', timeout: 30000 });
+  await page.locator('dialog.story[open]').waitFor();
+  await page.keyboard.press('ArrowRight');
+  await page.locator('.story-months').waitFor();
+  await page.getByRole('button', { name: '返回编辑' }).click();
   await page.waitForTimeout(600);
   await assertNoHorizontalOverflow(page, '移动端第 5 步');
   await page.screenshot({ path: path.join(artifacts, 'flow-mobile-step5.png'), fullPage: true });
@@ -514,6 +597,16 @@ async function testErrorRetention() {
     });
   });
   await startWizard(page);
+  assert.match(await page.locator('.material-count').innerText(), /还差 20 字/);
+  await page.getByText('从文件整理兴趣').click();
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'records.txt', mimeType: 'text/plain', buffer: Buffer.from('运动 跑步 跑步 机密原文\n阅读\n跑步'),
+  });
+  await page.getByRole('button', { name: '加入自由记录' }).click();
+  assert.match(await page.locator('#free-text').inputValue(), /2 条提到运动/);
+  assert.doesNotMatch(await page.locator('#free-text').inputValue(), /机密原文/);
+  await page.locator('#free-text').fill('');
+  assert.equal(apiCalls, 0);
   // Attempt generation with no content: the client should stop before any API call.
   await page.getByRole('button', { name: '下一步：整理照片' }).click();
   await page.getByRole('button', { name: '下一步：选择风格' }).click();

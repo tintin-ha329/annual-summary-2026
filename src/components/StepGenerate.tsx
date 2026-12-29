@@ -1,4 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { RevisionDialog } from './RevisionDialog';
+import type { Report } from '../types';
+import { useEffect, useRef, useState } from 'react';
 import {
   GENERATION_STAGES,
   LENGTH_LABELS,
@@ -52,7 +54,7 @@ function ConsentPanel({
           onChange={(event) => onChange(event.target.checked)}
         />
         <span>
-          我知悉：生成时，我填写的文字、年度事件，以及照片的说明、时间、地点和关联信息会发送给本站服务器并转交给
+          生成时，记录（含确认添加的兴趣摘要）、问答、年度事件、写作设置和照片的说明、时间、地点、关联信息会发送到本站服务器，再转交给
           DeepSeek 用于撰写；照片文件本身不会上传。
         </span>
       </label>
@@ -66,11 +68,12 @@ function ConsentPanel({
   );
 }
 
-export function StepGenerate() {
+export function StepGenerate({ onFirstReport }: { onFirstReport: () => void }) {
   const { state, applyReport, previousStep, goToStep, setConsent } = useAppStore();
-  const { openPrivacy, confirm, toast } = useUi();
+  const { openPrivacy, confirm } = useUi();
   const { busy, fullError, clearFullError, stageIndex, cooldownRemaining, runFull } =
     useAIGeneration();
+  const [proposal, setProposal] = useState<Report | null>(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -96,23 +99,27 @@ export function StepGenerate() {
   const stale = state.report ? fingerprintOf(state) !== state.report.inputFingerprint : false;
   const blocked = cooldownRemaining > 0;
 
-  const handleGenerate = async (goToStep5: boolean) => {
+  const handleGenerate = async () => {
     clearFullError();
     const report = await runFull(state);
     if (!mountedRef.current || !report) return;
-    applyReport(report, { goToStep5 });
-    toast(goToStep5 ? '年度总结写好了，可以开始编辑了。' : '已重新生成整篇年度总结。', 'success');
+    if (state.report) {
+      setProposal(report);
+      return;
+    }
+    applyReport(report);
+    onFirstReport();
   };
 
   const handleRegenerate = async () => {
     const ok = await confirm({
       title: '重新生成整篇？',
-      message: '会覆盖你当前对标题和段落所做的修改，照片也会重新分配。记录、照片和设置会保留。',
+      message: '会按下方数据说明重新发送素材和写作设置，不发送当前正文。生成后可以对比两个版本，再决定是否替换。',
       confirmLabel: '重新生成',
       cancelLabel: '取消',
     });
     if (!ok) return;
-    await handleGenerate(true);
+    await handleGenerate();
   };
 
   return (
@@ -123,7 +130,7 @@ export function StepGenerate() {
           把这一年，写成一篇总结
         </h1>
         <p className="step-lead">
-          AI 只会根据你写下的事实来整理，不会编造没有发生的事。素材少的时候，它会写得短一些。
+          AI 可能写错细节。生成后，请核对人物、时间和数字，特别留意它有没有把愿望写成已经发生的事。
         </p>
       </header>
 
@@ -148,7 +155,7 @@ export function StepGenerate() {
             onChange={setConsent}
             onOpenPrivacy={openPrivacy}
           />
-          <p className="inline-note">重新生成会覆盖当前编辑，并把与首次生成相同范围的内容发送给 AI。</p>
+          <p className="inline-note">重新生成后会先展示新旧对照，原稿会保留到你确认替换。</p>
 
           <div className="step-actions">
             <button type="button" className="btn btn-secondary" onClick={previousStep}>
@@ -232,7 +239,7 @@ export function StepGenerate() {
             <button
               type="button"
               className="btn btn-primary btn-large"
-              onClick={() => handleGenerate(true)}
+              onClick={handleGenerate}
               disabled={!state.consent || blocked || generating}
             >
               {blocked ? `请 ${formatWait(cooldownRemaining)} 后再试` : '生成我的 2026'}
@@ -246,6 +253,7 @@ export function StepGenerate() {
         </>
       )}
 
+      {proposal && <RevisionDialog proposal={{ kind: 'full', next: proposal }} onClose={() => setProposal(null)} />}
       {generating ? (
         <div className="generating-overlay" role="status" aria-live="polite">
           <div className="generating-card">

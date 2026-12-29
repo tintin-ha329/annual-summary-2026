@@ -1,0 +1,217 @@
+.story[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0,1fr) auto;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  color: #113c66;
+  background: #d4efff;
+  isolation: isolate;
+}
+.story::before, .story::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: -1;
+}
+.story::before {background: url('/images/seaside.jpg') 60% center / cover; transition: opacity .6s}
+.story.sunrise::after {background: linear-gradient(90deg,#e7f7fff5,#e7f7ffbd 36%,transparent 78%)}
+.story.sunrise:has(.story-cover)::before, .story.daylight::before {
+  background-size: max(146vw, 178vh) auto;
+  background-position: left 74%;
+}
+.story.daylight::before {opacity:.3}
+.story-frame {position:relative}
+@media (max-width:760px) {
+  .story.sunrise:has(.story-cover)::before, .story.daylight::before {background-position: 35% center}
+}
+.story.daylight::after {background:linear-gradient(120deg,#fffef5ab,#edfbffa8 75%,#a4ddff2b)}
+.story.night {background: #042465; color:white}
+.story.night::before {background: url('/images/night.jpg') 65% center / cover; animation: drift-in .5s}
+.story.night::after {background:linear-gradient(transparent 50%,#03153e66)}
+.story-top, .story-top button, .story-nav, .story-nav div, .story-nav button, .story-share, .letter-open {
+  display: flex; align-items: center; justify-content: center;
+}
+.story-top {
+  justify-content:space-between;
+  padding: clamp(18px,3.2vh,44px) 5vw 10px;
+  font-size:14px; font-weight:600; letter-spacing:.08em;
+}
+.story-top button, .story-share {
+  background: #ffffffda; border-radius:40px; gap:8px; padding:8px 17px;
+  font-size:14px; color:#123b65; letter-spacing:0;
+}
+.story-scroll {display:flex; overflow:auto; overscroll-behavior:contain; outline:none}
+.story-frame {
+  width:min(84%,1100px);
+  margin:auto;
+  padding: 3vh 0 6vh;
+  overflow-wrap:anywhere;
+  animation: drift-in .55s ease both;
+}
+.story h1, .story h2 {
+  font: bold clamp(42px,5.2vw,88px)/1.24 var(--font-hand);
+  text-wrap:balance; letter-spacing:-.02em; word-break:normal;
+  margin:20px 0;
+}
+.story-tag, .published small {
+  font: 700 14px/1.6 var(--font-label); letter-spacing:.16em; color:#0067c3;
+}
+.story-intro {
+  max-width:min(520px,51%); padding: 4vh 0;
+}
+.story-intro h1 {font-size: clamp(52px, 5.7vw, 86px); transform:rotate(-2deg); margin: .3em 0 .4em}
+.story-prose, .published p {
+  text-wrap:pretty;
+  white-space: pre-wrap;
+  font: 500 clamp(16px,1.37vw,23px)/1.95 var(--font-sans);
+  letter-spacing:.03em;
+}
+.intro-words, .story-words {
+  display:flex; flex-wrap:wrap; gap:8px 20px; margin: 0 0 1.6em;
+  font-weight: 600; color:#0d62a3;
+}
+.story-cover, .story-photo {
+  padding: 12px 12px 36px;
+  background: white; transform:rotate(5deg);
+  box-shadow:0 24px 55px -18px #27486078;
+  animation: album-in .75s .2s ease backwards;
+}
+.story-cover {position:absolute; width:min(28vw,360px); right: 9%; top: 23%}
+.story-cover img {aspect-ratio: 1.18; object-fit:cover; width:100%}
+.story-photo img {max-height:48vh; object-fit:contain; margin:auto; animation:drift-in .5s both}
+.story-photo:not(:disabled) {padding-bottom:10px}
+.story-photo span {display:block; margin-top:10px; font-size:14px}
+.story-photo:disabled {cursor:default}
+.story-nav {
+  background: #ffffffed; border:1px solid white; border-radius:50px;
+  box-shadow: 0 4px 25px #114f8929; color:#144772;
+  padding: 6px; gap: 1.2vw;
+  margin: 10px auto max(4vh,env(safe-area-inset-bottom));
+}
+.story-nav .prev-page {width:42px; height:42px; transform:rotate(180deg)}
+.prev-page:disabled {opacity:.27}
+.story-nav .next-page {
+  border-radius:40px; background:#1169cd; color:white; gap:8px; height:42px;
+  font-size:14px; font-weight:600; padding-inline:18px;
+}
+.story-nav div button {width:clamp(13px,1.6vw,23px); height:40px}
+.story-nav div button::before {content:''; height:7px; width:7px; border-radius:20px; background:#b1c5da; transition:width .25s}
+.story-nav div button[aria-current]::before {width:90%; background:#167be1}
+.story-nav div button:hover::before {background:#367fc6}
+.story-top .soundtrack {margin:0 10px 0 auto}
+.shared-page .soundtrack {position:fixed; top:16px; right:16px; z-index:1}
+.soundtrack button {
+  display:flex; align-items:center; gap:8px; font-size:14px; font-weight:600;
+  border-radius:24px; padding:8px 15px; color:#123b65; background:#ffffffe8;
+  box-shadow:0 2px 9px #1c558117;
+}
+.equalizer {display:flex; align-items:center; gap:2px; height:18px}
+.equalizer i {width:3px; border-radius:4px; height:4px; background:#0972d5}
+[aria-pressed=true] .equalizer i {height:13px; animation: meter .8s ease-in-out infinite alternate}
+[aria-pressed=true] .equalizer i:nth-child(2) {animation-delay:-.5s; height:17px}
+[aria-pressed=true] .equalizer i:nth-child(3) {animation-delay:-.9s; height:12px}
+[aria-pressed=true] .equalizer i:last-child {animation-delay:-.3s; height:9px}
+@keyframes meter {from {transform:scaleY(.35)} to {transform:scaleY(1)}}
+@media (max-width:480px) {
+  .story-top .soundtrack {margin-right:6px}
+  .story-top button, .soundtrack button {font-size:12px; padding:8px 10px; gap:5px}
+  .story-top > span {font-size:11px; letter-spacing:0}
+  .shared-page .soundtrack {top:auto; bottom:22px}
+}
+.calendar-view, .letter-view {text-align:center; width:min(100%,780px); margin:auto}
+.story-totals {display:flex; justify-content:center; flex-wrap:wrap; gap: 2vw; margin:2em 0; font-weight:600}
+.story-totals span {display:flex; align-items:baseline; gap:5px}
+.story-totals b {font: 700 clamp(38px,6vw,88px)/1 Arial; color:#0e6bc8; animation: drift-in .6s .18s backwards}
+.story-months {display:flex; height:clamp(100px,17vh,200px); margin:1.8em 0 1em}
+.story-months button {
+  display:flex; align-items:center; justify-content:end; flex-direction:column; flex:1;
+  gap: 6px; font: 600 14px Arial;
+}
+.story-months i {
+  width:clamp(10px,2.2vw,34px); background:#3397eb;
+  border-radius:22px; transform-origin:bottom; animation: rise .7s both;
+}
+.story-months button[aria-pressed=true] i {background:#ff862e; box-shadow:0 5px 12px #e1984859}
+.story-months button:disabled {opacity:.32}
+.story-hint {color:#45607a; font-size:14px}
+.topic-plot {
+  display:flex; align-items:center; justify-content:space-evenly; gap:5%;
+  margin: clamp(24px,6vh,70px) auto;
+}
+.topic-ring {
+  position:relative; width:clamp(190px,22vw,270px); aspect-ratio:1;
+  display:grid; place-items:center; font-size:16px; font-weight:600;
+}
+.topic-ring svg {position:absolute; inset:0; transform:rotate(-90deg)}
+.topic-ring circle {fill:none; stroke:#c6e5fc; stroke-width:11}
+.topic-ring circle + circle {
+  stroke:#1576d8; stroke-linecap:round;
+  animation: trace 1.1s ease both;
+}
+@keyframes trace {from {stroke-dasharray:0 100}}
+.topic-ring b {display:block; color:#1264b6; font-size:clamp(28px,4vw,52px)}
+.topic-picks {width:48%}
+.topic-picks button {
+  width:100%; display:grid; grid-template-columns: 2.6em minmax(0,1fr) auto;
+  gap:14px; align-items:center; padding:14px; font-weight:bold;
+}
+.topic-picks button[aria-pressed=true] {background:#ffffffb0; border-radius:18px}
+.topic-picks i {height:12px; min-width:4px; border-radius:14px; background:#55acee}
+.topic-picks button[aria-pressed=true] i {background:#ff9138}
+@media (max-width:620px) {
+  .topic-plot {flex-direction:column; margin: 20px 0; gap:20px}
+  .topic-ring {width: min(46vw,21vh)}
+  .topic-ring b {font-size:clamp(23px,7.5vw,35px)}
+  .topic-ring span {font-size:13px}
+  .topic-picks {width:100%}
+  .topic-picks button {padding:8px}
+}
+.month-stories {padding:18px 22px; background:#ffffff96; border-radius:20px; animation:drift-in .35s both}
+.month-stories strong {color:#0062a8}
+.month-stories p + p {margin-top:10px}
+.story-words {margin: 24px 0; justify-content:center}
+.story-words button {border-radius:100px; padding:12px 20px; background:white; font-size:clamp(16px,2vw,27px)}
+.story-words button[aria-pressed=true] {background:#1469bf; color:white}
+.chapter-view {display:flex; align-items:center; gap:7%; justify-content:center}
+.chapter-copy {max-width:740px; min-width:0}
+.chapter-copy h2 {font-size:clamp(36px,4.2vw,66px)}
+.chapter-album {flex:0 0 33%; text-align:center}
+.letter-view .story-tag {color:#ffdd9a}
+.letter-view {text-shadow:0 2px 8px #0c235d80}
+.letter-open {margin:2em auto 0; color:#663b1c; background:#fff2ce; padding:14px 25px; gap:10px; border-radius:12px; }
+.letter-open svg {animation: bob 3s ease-in-out infinite}
+.letter-paper {background: #fffcf1; color:#2e435e; text-shadow:none; text-align:left; max-width:580px; padding:24px 32px; border-radius:6px; margin:30px auto 0; animation: drift-in .7s}
+.letter-paper strong {display:block; margin-bottom:12px; color:#a15920}
+.story-share {position:absolute; right:5%; bottom:calc(4vh + 8px); font-weight:bold}
+@keyframes album-in {from {opacity:0; transform:translateY(40px) rotate(15deg)}}
+@keyframes rise {from {transform:scaleY(0)}}
+@keyframes bob {50% {transform:translateY(-5px)}}
+@media (max-width:760px) {
+  .story::before {background-position:74% center}
+  .story.sunrise::after {background:linear-gradient(140deg,#eff9fffa,#eff9ffb0 67%,#eff9ff20)}
+  .story-frame {padding:14px 0; width:86%}
+  .story-intro {max-width:none; padding:0}
+  .story-intro h1,.story h2 {font-size:clamp(34px,9vw,50px); margin:16px 0}
+  .story-tag {font-size:12px}
+  .story .calendar-view h2 {font-size:7.7vw}
+  .story-nav .prev-page {width:34px}
+  .story-nav .next-page {padding-inline:12px}
+  .story-nav {margin-bottom:max(18px,env(safe-area-inset-bottom)); gap:6px}
+  .story-nav div button {width: clamp(12px,3.7vw,21px)}
+  .story-cover {position:static; margin:24px auto 0; width:60%; padding:7px 7px 20px}
+  .story-top {font-size:12px}
+  .story-totals {margin:1.5em 0; font-size:14px; gap:4vw}
+  .chapter-view {flex-direction:column; width:100%}
+  .chapter-album {order:-1; width:70%; margin:8px auto 24px}
+  .story-photo {padding:8px 8px 20px; transform:rotate(3deg)}
+  .story-photo img {max-height:26vh}
+  .story-prose {line-height:1.8}
+  .story-share {position:static; margin:0 auto 18px; grid-row:4}
+  .letter-paper {padding:16px 22px}
+  .letter-view .story-prose {font-size:15px}
+  .month-stories {font-size:14px; padding:14px}
+}

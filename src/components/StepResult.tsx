@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { AutoGrowTextarea } from './AutoGrowTextarea';
+import { Icon } from './Icons';
+import { Story } from './Story';
+import { ShareDialog } from './ShareDialog';
+import { visibleReport } from '../lib/sharing';
+import { storyTopics } from '../lib/interests';
 import { Modal } from './Modal';
 import { PhotoPickerDialog } from './PhotoPickerDialog';
 import type { PhotoPickTarget } from './PhotoPickerDialog';
+import { RevisionDialog } from './RevisionDialog';
+import type { Proposal } from './RevisionDialog';
 import { ReportSheet } from './ReportSheet';
 import { GENERATION_STAGES, TEMPLATE_OPTIONS } from '../data/options';
 import { useAIGeneration } from '../hooks/useAIGeneration';
-import { fingerprintOf } from '../lib/ai';
+import { buildAIInput, fingerprintOf } from '../lib/ai';
 import { copyText } from '../lib/clipboard';
 import { ExportError, exportCoverCard, exportReportImage } from '../lib/exporter';
 import { reportToPlainText, safeFilenamePart } from '../lib/reportText';
@@ -40,13 +47,15 @@ function triggerDownload(url: string, filename: string): void {
   anchor.remove();
 }
 
-export function StepResult() {
+export function StepResult({ play, setPlay }: { play: boolean; setPlay: (value: boolean) => void }) {
+  const [sharing, setSharing] = useState(false);
+  const [checking, setChecking] = useState(false);
   const {
     state,
     updateStyle,
     updateReport,
-    updateSectionText,
-    applyReport,
+    revision,
+    undoReplacement,
     previousStep,
     goToStep,
   } = useAppStore();
@@ -62,6 +71,7 @@ export function StepResult() {
     runSection,
   } = useAIGeneration();
 
+  const [proposal, setProposal] = useState<Proposal | null>(null);
   const [editing, setEditing] = useState(false);
   const [picker, setPicker] = useState<PhotoPickTarget | null>(null);
   const [exporting, setExporting] = useState<ExportKind | null>(null);
@@ -106,7 +116,7 @@ export function StepResult() {
     }
     const ok = await confirm({
       title: '重新生成整篇？',
-      message: '会覆盖你当前对标题、段落和照片所做的修改。记录、照片和设置会保留。',
+      message: '会再次发送记录、问答、事件、照片说明与时间、地点、关联信息及写作设置给 DeepSeek。不会发送当前正文或照片文件。生成后先对比，再决定是否替换。',
       confirmLabel: '重新生成',
       cancelLabel: '取消',
     });
@@ -114,9 +124,7 @@ export function StepResult() {
     clearFullError();
     const nextReport = await runFull(state);
     if (!mountedRef.current || !nextReport) return;
-    applyReport(nextReport, { goToStep5: false });
-    setEditing(false);
-    toast('已重新生成整篇年度总结。', 'success');
+    setProposal({ kind: 'full', next: nextReport });
   };
 
   const handleRegenerateSection = async (sectionIndex: number) => {
@@ -125,13 +133,37 @@ export function StepResult() {
       goToStep(4);
       return;
     }
-    const nextSection = await runSection(state, sectionIndex);
-    if (!nextSection) return;
-    updateSectionText(sectionIndex, {
-      heading: nextSection.heading,
-      body: nextSection.body,
+    const section = report?.sections[sectionIndex];
+    if (!section?.body.trim()) {
+      toast('先写一点正文，再换一版。', 'info');
+      return;
+    }
+    const ok = await confirm({
+      title: '重写第 ' + (sectionIndex + 1) + ' 段？',
+      message: <>
+        只会将下面的小标题、正文（包含你的手动修改）和写作设置发送到本站，再转交 DeepSeek。不会发送其他段落、开篇、原始记录或照片。生成后可对比再替换。
+        <div className="sent-preview"><strong>{section.heading}</strong><p>{section.body}</p></div>
+      </>,
+      confirmLabel: '发送并重写',
     });
-    toast('这一段换了一版。', 'success');
+    if (!ok) return;
+    const nextSection = await runSection(state, sectionIndex);
+    if (mountedRef.current && nextSection) setProposal({ kind: 'section', index: sectionIndex, next: nextSection });
+  };
+
+  const undo = async () => {
+    if (!revision || !report) return;
+    const { index, after } = revision;
+    const edited = index === null ? report !== after :
+      report.sections[index].body !== after.sections[index].body ||
+      report.sections[index].heading !== after.sections[index].heading;
+    if (edited && !(await confirm({
+      title: '撤销替换？',
+      message: index === null ? '将恢复整篇原稿，替换后新做的编辑也会失去。' : '将恢复原段，新改的小标题和正文也会失去。其他段落不变。',
+      confirmLabel: '确认撤销',
+    }))) return;
+    undoReplacement();
+    toast('已恢复原稿。', 'success');
   };
 
   const choosePhoto = (sectionIndex: number, replaceIndex: number | null, photoId: string) => {
@@ -238,7 +270,7 @@ export function StepResult() {
     return (
       <section className="step step--result" aria-labelledby="step-result-title">
         <header className="step-head">
-          <p className="step-eyebrow">05 · 编辑与导出</p>
+          <p className="step-eyebrow">05 · 互动年报</p>
           <h1 id="step-result-title" className="step-title">
             还没有可以编辑的年度总结
           </h1>
@@ -255,16 +287,17 @@ export function StepResult() {
 
   const stale = fingerprintOf(state) !== report.inputFingerprint;
   const blocked = cooldownRemaining > 0;
+  const { input } = buildAIInput(state);
 
   return (
     <section className="step step--result" aria-labelledby="step-result-title">
       <header className="step-head">
-        <p className="step-eyebrow">05 · 编辑与导出</p>
+        <p className="step-eyebrow">05 · 互动年报</p>
         <h1 id="step-result-title" className="step-title">
           这就是你的 2026
         </h1>
         <p className="step-lead">
-          可以修改标题和段落、重新生成某一段、调整照片，也可以随时换一种版式。所有改动都只保存在你的浏览器里。
+          请先核对文字和配图。编辑会更新你的互动年报，已创建的链接保持原样。
         </p>
         {stale ? (
           <div className="stale-banner" role="status">
@@ -281,6 +314,37 @@ export function StepResult() {
         ) : null}
       </header>
 
+      <div className="play-panel">
+        <button className="btn btn-primary" onClick={() => setPlay(true)}><Icon name="play" size={16} />播放互动年报</button>
+        <button className="btn btn-secondary" onClick={() => setSharing(true)}><Icon name="share" size={17} />分享链接</button>
+      </div>
+      {play && <Story data={visibleReport(state, true, true)} events={state.events.filter(e => e.description.trim())}
+        topics={storyTopics([state.freeText, ...Object.values(state.guided), ...state.events.map(e => e.description), ...state.photos.map(p => p.caption)])}
+        onExit={() => setPlay(false)} onShare={() => { setPlay(false); setSharing(true); }} />}
+      {sharing && <ShareDialog onClose={() => setSharing(false)} />}
+      <Modal open={checking} size="lg" title="对照素材核对事实" onClose={() => setChecking(false)}
+        footer={<>
+          <button className="btn btn-secondary" onClick={() => setChecking(false)}>返回年报</button>
+          <button className="btn btn-primary" onClick={() => { setChecking(false); setEditing(true); }}>编辑文字</button>
+        </>}>
+        <p className="field-help">请逐项核对数字、人物和时间，检查愿望是否被写成经历。这里只在本机展示对照。</p>
+        {stale && <p className="inline-note">你已更新记录或设置，当前素材可能与生成时不同。</p>}
+        <div className="revision-grid fact-review">
+          <article tabIndex={0}>
+            <strong>当前素材</strong>
+            <p>{input.freeText}</p>
+            {input.guided.map(q => <p key={q.question}>{q.question}{'\n'}{q.answer}</p>)}
+            {input.events.map((e, i) => <p key={i}>{e.month ? e.month + ' 月　' : ''}{e.description}</p>)}
+            {input.photos.map((p, i) => <p key={p.id}>照片 {i + 1}　{[p.caption, p.dateText, p.location, p.association].filter(Boolean).join(' · ') || '无说明'}</p>)}
+          </article>
+          <article tabIndex={0}><strong>当前年报</strong><p>{reportToPlainText(report)}</p><p>朋友圈文案{'\n'}{report.moments}</p></article>
+        </div>
+      </Modal>
+      {proposal && <RevisionDialog proposal={proposal} onClose={() => setProposal(null)} />}
+      {revision && <div className="undo-bar" role="status">
+        {revision.index === null ? '已替换整篇' : '已替换第 ' + (revision.index + 1) + ' 段'} · 刷新前可撤销
+        <button type="button" className="text-link" onClick={undo} disabled={busy !== null}>撤销替换</button>
+      </div>}
       <div className="result-toolbar">
         <div className="toolbar-row">
           <div className="template-switch" role="group" aria-label="视觉模板">
@@ -297,6 +361,7 @@ export function StepResult() {
               </button>
             ))}
           </div>
+          <button className="btn btn-secondary btn-small" onClick={() => setChecking(true)}>核对素材</button>
           <button
             type="button"
             className={`btn btn-secondary btn-small ${editing ? 'is-active' : ''}`}
@@ -309,7 +374,7 @@ export function StepResult() {
         <div className="toolbar-row toolbar-row--actions">
           <button
             type="button"
-            className="btn btn-primary btn-small"
+            className="btn btn-secondary btn-small"
             onClick={() => void handleExport('long')}
             disabled={exporting !== null || busy !== null}
           >
@@ -349,7 +414,7 @@ export function StepResult() {
         </div>
 
         <p className="toolbar-note">
-          切换版式不会重新调用 AI；「换一版」和「重新生成」会把文字与照片说明再次发送给 AI，照片文件不会发送。
+          切换版式只在本机完成。单段重写仅发送该段的小标题、正文和写作设置。分享前请核对事实。
         </p>
       </div>
 
@@ -457,6 +522,9 @@ export function StepResult() {
         ) : null}
       </Modal>
 
+      {busy === 'section' && <div className="generating-overlay" role="status">
+        <div className="generating-card">正在重写这一段…完成后可以对比两个版本。</div>
+      </div>}
       {busy === 'full' ? (
         <div className="generating-overlay" role="status" aria-live="polite">
           <div className="generating-card">

@@ -87,7 +87,7 @@ export const STEP_LABELS: Record<Step, { full: string; short: string }> = {
   2: { full: '整理照片', short: '照片' },
   3: { full: '选择风格', short: '风格' },
   4: { full: '生成总结', short: '生成' },
-  5: { full: '编辑导出', short: '成册' },
+  5: { full: '年报分享', short: '成册' },
 };
 
 export const TONE_LABELS: Record<Tone, string> = Object.fromEntries(

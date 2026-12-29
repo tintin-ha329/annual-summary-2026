@@ -8,6 +8,7 @@ import { AppError } from './errors.mjs';
 import { validateGenerateRequest } from './validate.mjs';
 import { generateFull, generateSection } from './ai.mjs';
 import { createRateLimiter } from './rateLimit.mjs';
+import { createShareStore, shareRouter } from './shares.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -84,6 +85,8 @@ export function createApp(options = {}) {
     next();
   });
 
+  const shares = options.shares ?? createShareStore(process.env.SHARE_DB || '.annual-data/shares.sqlite');
+  app.use('/api/shares', shareRouter(originAllowed, shares));
   app.use('/api', express.json({ limit: '256kb' }));
 
   app.get('/api/health', (req, res) => {
@@ -135,12 +138,7 @@ export function createApp(options = {}) {
       if (value.mode === 'full') {
         result = await generateFull({ input: value.input, style: value.style });
       } else {
-        result = await generateSection({
-          input: value.input,
-          style: value.style,
-          report: value.report,
-          sectionIndex: value.sectionIndex,
-        });
+        result = await generateSection(value);
       }
 
       logEvent({
