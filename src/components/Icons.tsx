@@ -1,5 +1,4 @@
 const shapes = {
-  plane: <><path fill="#1377dd" stroke="none" d="M1 11 23 1 16 23 10 15 5 19 6 13Z"/><path stroke="#fff" strokeWidth="1.4" d="M6 13 20 4 10 15"/></>,
   play: <path d="M8 5v14l11-7Z" fill="currentColor"/>,
   arrow: <path d="M3 12h18m-7-7 7 7-7 7"/>,
   lock: <><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></>,
@@ -15,5 +14,5 @@ export function Icon({ name, size = 20 }: { name: keyof typeof shapes; size?: nu
 }
 
 export function Brand() {
-  return <span className="year-brand"><Icon name="plane" size={31} />未完待续</span>;
+  return <span>2026，未完待续</span>;
 }

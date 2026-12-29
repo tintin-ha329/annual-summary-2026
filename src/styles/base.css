@@ -1,23 +1,23 @@
 :root {
-  --paper: #eef7ff;
-  --paper-soft: #f1f8ff;
-  --paper-light: #fff;
-  --paper-deep: #dceaf4;
-  --ink: #18395b;
-  --ink-soft: #3e5b74;
-  --muted: #60768b;
-  --faint: #8ca1b5;
-  --line: #dce6f0;
-  --line-strong: #b5cde1;
-  --olive: #2182d9;
-  --olive-deep: #0866c8;
-  --olive-soft: #e6f3ff;
+  --paper: #f6f1e6;
+  --paper-soft: #f8f4ea;
+  --paper-light: #fcf9f2;
+  --paper-deep: #ede4d3;
+  --ink: #2f2b24;
+  --ink-soft: #575045;
+  --muted: #898070;
+  --faint: #b0a694;
+  --line: #ddd2c0;
+  --line-strong: #c8bba4;
+  --olive: #77805d;
+  --olive-deep: #5a6444;
+  --olive-soft: #e8ebdc;
   --clay: #a67a5b;
-  --danger: #ad4636;
+  --danger: #a25743;
   --danger-soft: #f4e4dc;
-  --success: #22705e;
-  --shadow-soft: 0 20px 50px -30px #1b527640;
-  --shadow-paper: 0 20px 55px -28px #255e8f4d;
+  --success: #5c6d44;
+  --shadow-soft: 0 20px 50px -30px rgba(76, 62, 38, 0.4);
+  --shadow-paper: 0 28px 72px -44px rgba(72, 58, 34, 0.52), 0 2px 0 rgba(255, 255, 255, 0.55) inset;
   --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
   --font-serif: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", Georgia, serif;
   --font-hand: "Kaiti SC", "STKaiti", "KaiTi", "AR PL UKai CN", "Songti SC", serif;
@@ -55,6 +55,17 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.22;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+  mix-blend-mode: multiply;
+}
 
 #root {
   position: relative;
@@ -111,7 +122,7 @@ button:disabled {
 }
 
 ::selection {
-  background: #bfdef9;
+  background: #dfe4cb;
   color: var(--ink);
 }
 
@@ -126,7 +137,7 @@ button:disabled {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #c3d7e7;
+  background: #d3c7b4;
   border-radius: 999px;
   border: 2px solid var(--paper);
 }
@@ -191,7 +202,7 @@ button:disabled {
 .btn-primary {
   background: var(--olive-deep);
   color: #fbf8ef;
-  box-shadow: 0 14px 28px -18px #0061b586;
+  box-shadow: 0 14px 28px -18px rgba(72, 82, 48, 0.9);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -204,7 +215,7 @@ button:disabled {
 }
 
 .btn-secondary {
-  background: #ffffffcc;
+  background: rgba(253, 250, 244, 0.62);
   border-color: var(--line-strong);
   color: var(--ink);
 }
@@ -436,7 +447,7 @@ button:disabled {
 
 .input-text::placeholder,
 .input-textarea::placeholder {
-  color: #73899d;
+  color: #a79d8b;
   opacity: 1;
 }
 
@@ -451,8 +462,8 @@ button:disabled {
 .input-textarea:focus {
   outline: none;
   border-color: var(--olive);
-  background: #fff;
-  box-shadow: 0 0 0 3px rgba(37, 120, 190, 0.14);
+  background: #fffdf8;
+  box-shadow: 0 0 0 3px rgba(111, 122, 86, 0.14);
 }
 
 .input-select {

@@ -20,9 +20,9 @@
 .result-toolbar {
   margin: 0 0 22px;
   padding: 16px 18px;
-  border: 1px solid rgba(167, 200, 229, 0.7);
+  border: 1px solid rgba(210, 196, 172, 0.7);
   border-radius: 16px;
-  background: #f8fbff;
+  background: rgba(255, 253, 248, 0.62);
 }
 
 .toolbar-row {
@@ -36,7 +36,7 @@
 .toolbar-row + .toolbar-row {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid rgba(167, 200, 229, 0.6);
+  border-top: 1px solid rgba(221, 210, 192, 0.6);
 }
 
 .toolbar-row--actions {
